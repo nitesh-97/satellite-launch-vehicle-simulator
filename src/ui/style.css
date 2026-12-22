@@ -1,0 +1,268 @@
+.vslv {
+  --surface: #151a12;
+  --float: rgb(17 21 15 / 0.86);
+  --line: rgb(255 255 255 / 0.15);
+  --text: #f1f4ec;
+  --muted: #b9c2b0;
+  --good: #4be04f;
+  --warn: #ffbe3d;
+  --bad: #ff8b78;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+  font: 14px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  container-type: size; /* layout follows the simulator's own size, not the page's */
+}
+.vslv *, .vslv *::before { box-sizing: border-box; }
+.vslv [hidden] { display: none !important; }
+.vslv :is(h1, h2, h3, p, dl, dd, ul, fieldset) { margin: 0; padding: 0; border: 0; }
+
+/* Desktop: panel on the right. */
+.vslv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; height: 100%; }
+.vslv-canvas { position: relative; min-height: 0; overflow: hidden; background: #a9c6dc; }
+.vslv-canvas > canvas { position: absolute; inset: 0; display: block; }
+.vslv canvas:focus { outline: none; }
+.vslv canvas:focus-visible { outline: 3px solid var(--good); outline-offset: -3px; }
+
+.vslv-title {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  padding: 9px 15px 10px;
+  background: var(--float);
+  border-radius: 6px;
+  pointer-events: none;
+}
+.vslv-credit { display: flex; align-items: center; min-height: 44px; color: var(--muted); }
+.vslv-title h1 { font-size: 24px; font-weight: 700; line-height: 1.1; }
+.vslv-title p { margin-top: 2px; color: var(--muted); }
+
+.vslv button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.vslv button:hover { background: rgb(255 255 255 / 0.1); }
+.vslv button:active { background: rgb(255 255 255 / 0.18); }
+.vslv .vslv-primary { border-color: var(--good); background: var(--good); color: #0c1a0c; font-weight: 600; }
+.vslv .vslv-primary:hover { background: #7aec7d; }
+.vslv :is(button, summary, input):focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
+
+.vslv-views {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  background: var(--float);
+  border-radius: 8px;
+  transform: translateX(-50%);
+}
+.vslv-views button { border-color: transparent; }
+.vslv-views [aria-pressed="true"] { background: rgb(255 255 255 / 0.18); font-weight: 600; }
+.vslv-notice {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 6px 12px !important;
+  background: var(--float);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.vslv-panel { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
+.vslv-stages { display: grid; grid-template-columns: repeat(6, minmax(44px, auto)); border-bottom: 1px solid var(--line); }
+.vslv .vslv-stages button { min-height: 48px; padding: 0 2px; font-size: 13.5px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted); outline-offset: -3px; }
+.vslv .vslv-stages [aria-current] { border-bottom-color: var(--good); color: var(--text); font-weight: 600; }
+.vslv-scroll { display: grid; gap: 18px; align-content: start; padding: 18px; scroll-padding-top: 215px; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: rgb(255 255 255 / 0.3) transparent; }
+.vslv-scroll section { display: grid; gap: 14px; }
+.vslv h2 { font-size: 17px; font-weight: 600; line-height: 1.3; }
+.vslv-hint { color: var(--muted); font-size: 13px; }
+
+.vslv-slider { display: grid; grid-template-columns: 1fr auto; }
+.vslv :is(output, dd) { font-variant-numeric: tabular-nums; }
+.vslv input[type="range"] { grid-column: 1 / -1; width: 100%; height: 26px; margin: 0; accent-color: var(--good); cursor: pointer; }
+.vslv fieldset { display: grid; gap: 8px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.vslv legend { float: left; padding: 0; font-size: 15px; font-weight: 600; }
+.vslv-choice { display: flex; flex-wrap: wrap; gap: 6px; }
+.vslv-choice label { position: relative; cursor: pointer; }
+.vslv-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.vslv-choice span { display: grid; place-items: center; min-height: 40px; padding: 0 13px; border: 1px solid var(--line); border-radius: 5px; }
+.vslv-choice input:checked + span { border-color: var(--good); background: rgb(75 224 79 / 0.16); }
+.vslv-choice input:focus-visible + span { outline: 2px solid var(--good); outline-offset: 2px; }
+.vslv summary { padding: 8px 0; cursor: pointer; }
+.vslv ul { padding-left: 20px; color: var(--muted); }
+
+.vslv-metric { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; border-bottom: 1px solid rgb(255 255 255 / 0.08); }
+.vslv dt { color: var(--muted); }
+.vslv dd { display: flex; align-items: center; gap: 9px; }
+.vslv dd b { font-size: 15px; font-weight: 600; }
+.vslv dd i { min-width: 48px; padding: 1px 7px; border: 1px solid; border-radius: 4px; font-size: 12px; font-style: normal; text-align: center; }
+.vslv dd .vslv-good { color: var(--good); }
+.vslv dd .vslv-warn { color: var(--warn); }
+.vslv dd .vslv-bad { color: var(--bad); }
+
+/* Design results stay in sight while the controls scroll. */
+.vslv-summary { position: sticky; top: -18px; z-index: 1; margin: -18px -18px 0 !important; padding: 12px 18px 8px !important; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
+
+.vslv-messages { display: grid; gap: 8px; }
+.vslv-message { padding: 10px 12px 11px; border: 1px solid; border-radius: 6px; }
+.vslv-message.vslv-good { border-color: rgb(75 224 79 / 0.45); background: rgb(75 224 79 / 0.08); }
+.vslv-message.vslv-warn { border-color: rgb(255 190 61 / 0.5); background: rgb(255 190 61 / 0.09); }
+.vslv-message.vslv-bad { border-color: rgb(255 139 120 / 0.6); background: rgb(255 110 85 / 0.12); }
+.vslv h3 { font-size: 14px; font-weight: 600; }
+
+.vslv-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.vslv-labels svg { position: absolute; width: 100%; height: 100%; }
+.vslv-labels line { stroke: #fff; stroke-width: 1.5; }
+.vslv-labels span { position: absolute; top: 0; left: 0; padding: 2px 8px; border-radius: 4px; background: var(--float); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vslv-labels i { position: absolute; top: 0; left: 0; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+/* Pictures, because the browser stalls for a moment the first time it draws conic and radial gradients. */
+.vslv-labels .vslv-cg, .vslv-labels .vslv-cp { width: 23px; height: 23px; border-radius: 0; }
+.vslv-labels .vslv-cg { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-11.5 -11.5 23 23'%3E%3Ccircle r='11.5' fill='%23fff'/%3E%3Ccircle r='10' fill='%23111'/%3E%3Ccircle r='8' fill='%23fff'/%3E%3Cpath d='M0 0V-8A8 8 0 0 1 8 0H-8A8 8 0 0 0 0 8z' fill='%23111'/%3E%3C/svg%3E"); }
+.vslv-labels .vslv-cp { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-11.5 -11.5 23 23'%3E%3Ccircle r='11.5' fill='%23fff'/%3E%3Ccircle r='10' fill='%23111'/%3E%3Ccircle r='8' fill='%23fff'/%3E%3Ccircle r='4.3' fill='%23e2321b'/%3E%3C/svg%3E"); }
+
+.vslv-labels .vslv-strong { background: var(--good); color: #0c1a0c; font-weight: 600; }
+
+/* Assembly */
+.vslv button:disabled { opacity: 0.45; cursor: default; }
+.vslv button:disabled:hover { background: transparent; }
+.vslv .vslv-primary:disabled:hover { background: var(--good); }
+.vslv-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.vslv-buttons > * { flex: 1 1 auto; }
+.vslv-buttons:not(:has(> :not([hidden]))) { display: none; }
+.vslv-buttons > .vslv-primary { flex-basis: 100%; }
+
+.vslv-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.vslv-status { min-height: 1.45em; color: var(--muted); }
+.vslv ol { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.vslv-parts li { border-bottom: 1px solid var(--line); }
+.vslv .vslv-parts button { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 4px; width: 100%; min-height: 44px; padding: 0 2px; border: 0; border-radius: 0; text-align: left; }
+.vslv-parts i { width: 16px; height: 16px; border: 1.5px solid var(--muted); border-radius: 50%; }
+.vslv-parts [data-state="next"] i { border: 4px solid var(--good); }
+.vslv-parts [data-state="done"] i { border: 0; background: var(--good); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 8.5 6.2 13 14 3.6' fill='none' stroke='%23000' stroke-width='2.4'/%3E%3C/svg%3E"); border-radius: 0; }
+.vslv-parts [data-state="next"] b { font-weight: 600; }
+.vslv-parts b { font-weight: 400; }
+.vslv-parts small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.vslv-parts p { padding: 0 2px 12px 30px !important; color: var(--muted); }
+
+/* Static test */
+.vslv-checks { display: grid; gap: 2px; }
+.vslv-checks label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.vslv-checks input { width: 18px; height: 18px; margin: 0; accent-color: var(--good); }
+.vslv-chart h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.vslv-chart output { white-space: nowrap; font-weight: 400; color: var(--muted); font-size: 13px; }
+.vslv-chart .uplot { width: 100%; font-family: inherit; }
+.vslv-chart .u-over { cursor: crosshair; }
+.vslv-chart .u-cursor-x { border-right: 1px solid rgb(255 255 255 / 0.6); }
+.vslv-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: 13px; }
+.vslv-legend span::before { content: ""; display: inline-block; width: 16px; margin-right: 6px; border-top: 2px solid; vertical-align: middle; }
+.vslv-legend .vslv-key-measured::before { border-color: #3987e5; box-shadow: 0 3px 0 #199e70; }
+.vslv-legend .vslv-key-expected::before { border-color: #c9d0c2; }
+.vslv table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.vslv :is(th, td) { padding: 6px 0 6px 8px; border-bottom: 1px solid rgb(255 255 255 / 0.08); text-align: right; font-weight: 400; }
+.vslv :is(th, td):first-child { padding-left: 0; text-align: left; }
+.vslv th { color: var(--muted); }
+.vslv td:nth-child(2) { font-weight: 600; }
+.vslv-message button { margin-top: 9px; }
+.vslv-tools { position: absolute; top: 16px; right: 16px; display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--float); }
+.vslv .vslv-tools button { display: grid; place-items: center; width: 40px; padding: 0; border: 0; }
+.vslv-count { position: absolute; top: 72px; right: 16px; padding: 4px 14px 6px !important; border-radius: 6px; background: var(--float); font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+
+/* Launch */
+.vslv [data-do="speed"][aria-pressed="true"] { border-color: var(--good); background: rgb(75 224 79 / 0.16); }
+.vslv-telemetry { border: 1px solid var(--line); border-radius: 6px; }
+.vslv-telemetry p { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 12px !important; border-bottom: 1px solid var(--line); color: var(--muted); }
+.vslv-telemetry p b { color: var(--text); font-size: 17px; font-weight: 600; }
+.vslv-telemetry dl { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; padding: 9px 12px 11px; }
+.vslv-telemetry dt { font-size: 12.5px; }
+.vslv-telemetry dd { display: block; font-size: 15px; font-weight: 600; }
+
+/* Dam mission */
+.vslv [data-for="dam"] > div, .vslv [data-view-of] { display: grid; gap: 14px; }
+.vslv-tabs { display: grid; grid-template-columns: repeat(3, auto); gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; }
+.vslv .vslv-tabs button { padding: 0 6px; border: 0; }
+.vslv-tabs [aria-pressed="true"] { background: rgb(255 255 255 / 0.18); font-weight: 600; }
+.vslv-scale p { margin-bottom: 5px; color: var(--muted); font-size: 13px; }
+.vslv .vslv-scale ol { grid-auto-flow: column; grid-auto-columns: 1fr; border: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vslv-scale i { display: block; height: 14px; margin-bottom: 2px; }
+.vslv-check { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.vslv-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--good); }
+.vslv-legend .vslv-key-bed::before { border-color: #c98500; }
+.vslv-tag { font-size: 13px; font-weight: 600; }
+.vslv-tag.vslv-good { color: var(--good); }
+.vslv-tag.vslv-warn { color: var(--warn); }
+.vslv-tag.vslv-bad { color: var(--bad); }
+.vslv .vslv-zones td:nth-child(2) { font-weight: 400; }
+.vslv [data-mission] > div:empty { display: none; }
+
+.vslv-loading { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; gap: 12px; padding: 24px; background: #11150f; text-align: center; transition: opacity 0.4s; }
+.vslv-loading[data-done] { opacity: 0; pointer-events: none; }
+.vslv-loading progress { width: 220px; height: 6px; accent-color: var(--good); }
+
+/* Shown when the wheel scrolls the page instead of zooming. */
+.vslv-canvas::after { content: "Click the view to zoom with the wheel"; position: absolute; top: 45%; left: 50%; padding: 8px 14px; border-radius: 6px; background: var(--float); white-space: nowrap; opacity: 0; transform: translateX(-50%); transition: opacity 0.2s; pointer-events: none; }
+.vslv-canvas.vslv-wheel-hint::after { opacity: 1; }
+
+/* Without WebGL */
+.vslv-fallback { display: grid; grid-template-columns: 3fr 2fr; height: 100%; overflow-y: auto; }
+.vslv-fallback img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.vslv-fallback > div { display: grid; gap: 14px; align-content: center; padding: 24px; }
+.vslv-fallback h1 { font-size: 24px; line-height: 1.2; }
+.vslv-fallback dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid rgb(255 255 255 / 0.08); }
+.vslv-fallback dd { font-weight: 600; text-align: right; }
+
+/* Medium width or short: narrower panel. */
+@container (max-width: 899px) or (max-height: 559px) {
+  .vslv-layout { grid-template-columns: minmax(0, 1fr) 290px; }
+  .vslv .vslv-stages button { padding: 0; font-size: 12.5px; }
+  .vslv-title { top: 10px; left: 10px; padding: 6px 11px 7px; }
+  .vslv-title h1 { font-size: 19px; }
+  .vslv-title p { display: none; }
+  .vslv-tools { top: 10px; right: 10px; padding: 1px; }
+  .vslv-count { top: 60px; right: 10px; padding: 2px 11px 4px !important; font-size: 22px; }
+  .vslv-views { bottom: 34px; padding: 3px; }
+  .vslv-views button { min-width: 44px; padding: 0 9px; }
+  .vslv-notice { padding: 5px 8px !important; font-size: 11px; }
+  .vslv-scroll { padding: 14px; scroll-padding-top: 150px; }
+  .vslv-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 2px; top: -14px; margin: -14px -14px 0 !important; padding: 8px 8px 9px !important; }
+  .vslv-summary .vslv-metric { flex-direction: column; justify-content: start; gap: 0; border: 0; }
+  .vslv-summary dt span { display: none; }
+  .vslv-summary dt::before { content: attr(data-short); font-size: 12px; }
+  .vslv-summary dd { flex-direction: column; gap: 1px; }
+  .vslv-summary dd b { font-size: 13.5px; white-space: nowrap; }
+  .vslv-summary dd i { min-width: 44px; padding: 0 5px; font-size: 11px; }
+}
+/* Phone, upright: the rocket stays on top while the panel scrolls below. */
+@container (max-width: 599px) and (orientation: portrait) {
+  .vslv-fallback { grid-template: auto auto / minmax(0, 1fr); align-content: start; }
+  .vslv-fallback img { height: auto; }
+  .vslv-layout { grid-template: minmax(0, 47fr) minmax(0, 53fr) / minmax(0, 1fr); }
+  .vslv-panel { border-top: 1px solid var(--line); border-left: 0; }
+  .vslv-views { bottom: 44px; }
+  .vslv-views button { min-height: 44px; min-width: 44px; }
+  .vslv-notice { font-size: 10.5px; }
+  .vslv-labels span { padding: 1px 6px; font-size: 12px; }
+  .vslv-summary { grid-template-columns: repeat(5, 1fr); }
+  .vslv-scroll { scroll-padding-top: 110px; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+}
+@media (pointer: coarse) {
+  .vslv button, .vslv-choice span, .vslv-checks label, .vslv-check, .vslv summary { min-height: 44px; }
+  .vslv summary { padding: 12px 0; }
+  .vslv .vslv-tools button { width: 44px; }
+  .vslv input[type="range"] { height: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { .vslv-loading, .vslv-canvas::after { transition: none; } }

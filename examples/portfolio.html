@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <!-- A stand-in portfolio page showing both ways to embed the simulator.
+       Run `npm run build && npm run build:lib && npm run example`, then open the address it prints. -->
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Embedding example</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../dist-lib/vslv.css" />
+    <style>
+      body { max-width: 1100px; margin: 0 auto; padding: 24px; font: 18px/1.6 Georgia, serif; }
+      button { background: hotpink; font: italic 30px serif; } /* the simulator must not pick this up */
+      p { margin-bottom: 60vh; }
+      iframe, #module { display: block; width: 100%; height: min(720px, 85vh); border: 0; }
+    </style>
+  </head>
+  <body>
+    <h1>My projects</h1>
+    <p>Text before the simulator.</p>
+    <h2>In a frame</h2>
+    <iframe src="../dist/index.html" title="KSLV sounding rocket simulator" allow="fullscreen" loading="lazy"></iframe>
+    <p>Text between.</p>
+    <h2>As a module</h2>
+    <div id="module"></div>
+    <p>Text after the simulator.</p>
+    <script type="module">
+      import { mountVSLV } from '../dist-lib/vslv.js';
+      window.simulator = mountVSLV(document.getElementById('module'), { assetBase: '../dist-lib/', shareableUrl: false });
+    </script>
+  </body>
+</html>
