@@ -17,7 +17,7 @@ The K is for Kalam: the project is dedicated to Dr A. P. J. Abdul Kalam.
 It is for learning, not for designing real rocket motors or judging the real dam.
 
 Built with TypeScript, Three.js, uPlot and Vite. The motor formulas come from [Richard Nakka's Experimental Rocketry site](https://www.nakka-rocketry.net/RD_index.html).
-The rocket design, the truss and parachute models, the idea, the features and the direction are by Nitesh Kumar Kabi. An AI assistant wrote most of the code.
+The rocket design, the truss and parachute models, the idea, the features and the direction are by Nitesh Kumar Kabi.
 
 ## Development
 
@@ -31,8 +31,6 @@ npm run build      # a complete page in dist/
 npm run build:lib  # a module for another site in dist-lib/
 npm run example    # serves examples/portfolio.html, which shows both; build both first
 ```
-
-Every push to `main` runs the tests and publishes the page. Some code names still say `vslv`, the project's first name.
 
 ## Embedding
 
@@ -135,8 +133,6 @@ Sources: [Wikipedia](https://en.wikipedia.org/wiki/Hirakud_Dam),
 
 ## Assets
 
-`npm run models -- "<Unity project>/Assets/RocketLaunch/3DAssets"` rebuilds the files below.
-
 | File | Source |
 |---|---|
 | `truss.glb`, `parachute.glb` | Made by the author of this project |
@@ -146,4 +142,4 @@ Sources: [Wikipedia](https://en.wikipedia.org/wiki/Hirakud_Dam),
 Everything else (body, nose cone, fins, nozzle, pad, terrain, grass, sky) is generated in code.
 If a model is missing, a simple built-in shape is used instead.
 
-No licence is granted for the code or models yet. The shoreline data stays under the ODbL.
+No licence is granted for the code or models. The shoreline data stays under the ODbL.

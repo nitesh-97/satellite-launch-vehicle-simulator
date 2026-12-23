@@ -1,5 +1,5 @@
-// Converts the original Unity assets into small web files.
-// Usage: npm run models -- "<path to Assets/RocketLaunch/3DAssets>"
+// Converts the source models and ground texture into small web files.
+// Usage: npm run models -- <source folder>
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -13,7 +13,7 @@ import { quantize } from '@gltf-transform/functions';
 import sharp from 'sharp';
 
 const src = process.argv[2];
-if (!src) throw new Error('Pass the path to the 3DAssets folder.');
+if (!src) throw new Error('Pass the path to the source folder.');
 const models = path.resolve('public/models');
 const textures = path.resolve('public/textures');
 const io = new NodeIO().registerExtensions([KHRMeshQuantization]);
