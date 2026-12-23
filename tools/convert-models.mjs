@@ -71,10 +71,6 @@ const truss = bake(new FBXLoader()
 place([truss], (s) => uniform(3 / s.y)); // 3 m tall
 await writeGlb('truss.glb', { Truss: truss });
 
-const nose = bake(readObj('_Rocket.obj').getObjectByName('Nose_Section'));
-place([nose], (s) => new THREE.Vector3(0.15 / s.x, 0.63 / s.y, 0.15 / s.z)); // 150 mm x 630 mm
-await writeGlb('nose.glb', { Nose: nose });
-
 const chute = readObj('_Parachute.obj');
 const canopy = bake(chute.getObjectByName('Parachute'));
 const lines = bake(chute.getObjectByName('Parachute_Lines'));

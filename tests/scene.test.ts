@@ -19,12 +19,6 @@ describe('rocket', () => {
     expect(rocket.group.children.filter((c) => /^Fin \d/.test(c.name))).toHaveLength(3);
   });
 
-  it('keeps its length with the modelled nose fitted', () => {
-    const rocket = new Rocket(BASELINE);
-    rocket.setNoseGeometry(new THREE.CylinderGeometry(0.075, 0.075, 0.63).translate(0, 0.315, 0));
-    expect(boxOf(rocket, 'Nose').max.y).toBeCloseTo(1.9, 4);
-  });
-
   it('follows every fin dimension', () => {
     const rocket = new Rocket(BASELINE);
     rocket.update(withFins({ span: 0.25, root: 0.35, tip: 0.1, sweep: 0.05 }));

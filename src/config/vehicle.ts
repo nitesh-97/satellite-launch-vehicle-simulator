@@ -47,6 +47,13 @@ export interface VehicleConfig {
   railTravel: number;
 }
 
+/**
+ * Exit diameter in throat diameters. The exhaust then leaves at about air
+ * pressure at peak chamber pressure: area ratio 7.56, for KNSB with k = 1.042.
+ */
+const EXIT_RATIO = 2.75;
+export const nozzleFor = (throat: number): VehicleConfig['nozzle'] => ({ throat, exit: throat * EXIT_RATIO, thrustCoefficient: 1.5 });
+
 /** The standard 150 mm KSLV. Design assumptions, not measurements. */
 export const BASELINE: VehicleConfig = {
   diameter: 0.15,
@@ -54,7 +61,7 @@ export const BASELINE: VehicleConfig = {
   noseLength: 0.63,
   noseShape: 'ogive',
   fins: { count: 3, root: 0.28, tip: 0.14, span: 0.18, sweep: 0.12, thickness: 0.006, density: 1617, cg: 1.74 },
-  nozzle: { throat: 0.02, exit: 0.055, thrustCoefficient: 1.5 },
+  nozzle: nozzleFor(0.02),
   motor: {
     propellant: KNSB,
     grain: { count: 3, outer: 0.1, core: 0.075, length: 0.14 },

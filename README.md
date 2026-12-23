@@ -17,7 +17,7 @@ The K is for Kalam: the project is dedicated to Dr A. P. J. Abdul Kalam.
 It is for learning, not for designing real rocket motors or judging the real dam.
 
 Built with TypeScript, Three.js, uPlot and Vite. The motor formulas come from [Richard Nakka's Experimental Rocketry site](https://www.nakka-rocketry.net/RD_index.html).
-The rocket, truss and parachute models, the idea, the features and the direction are by Nitesh Kumar Kabi. An AI assistant wrote most of the code.
+The rocket design, the truss and parachute models, the idea, the features and the direction are by Nitesh Kumar Kabi. An AI assistant wrote most of the code.
 
 ## Development
 
@@ -122,17 +122,28 @@ Sources: [Wikipedia](https://en.wikipedia.org/wiki/Hirakud_Dam),
 
 `node tools/hirakud.mjs <cache folder>` rebuilds the reservoir grid.
 
+## Nozzle and nose cone
+
+| Part | Dimension | Why |
+|---|---|---|
+| Nozzle throat and exit | 20 mm and 55 mm, area ratio 7.56 | The ideal exit is 55.1 mm at the peak pressure of 3.74 MPa, with k = 1.042 for KNSB. The exit follows the throat slider. |
+| Nozzle inlet | 45° then 25° half angle | As on [Nakka's Kappa motor](https://www.nakka-rocketry.net/kappa.html) |
+| Nozzle exit cone | 12° half angle, rounded throat | Same source |
+| Nozzle fixing | two seals, a steel ring and 12 screws | Kappa also uses paired seals and 12 screws. The ring, wall sizes and throat radii are this project's choices. |
+| Nose cone | tangent ogive, 630 mm long, 150 mm wide (4.2 to 1), 6 mm tip radius | [Nakka](https://www.nakka-rocketry.net/RD_nosecone.html) finds shape matters little below the speed of sound and advises more than 3 to 1 near it. KSLV reaches Mach 0.52. |
+| Nose shoulder | 150 mm | [NASA](https://www.nasa.gov/sites/default/files/atoms/files/sl_video_instruction_book.pdf) asks for at least one body diameter |
+
 ## Assets
 
 `npm run models -- "<Unity project>/Assets/RocketLaunch/3DAssets"` rebuilds the files below.
 
 | File | Source |
 |---|---|
-| `truss.glb`, `nose.glb`, `parachute.glb` | Made by the author of this project |
+| `truss.glb`, `parachute.glb` | Made by the author of this project |
 | `ground_*.webp` | [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) by Rob Tuytel, Poly Haven (CC0) |
 | `src/config/hirakud.data.ts` | Shoreline © OpenStreetMap contributors (ODbL); land heights from Terrain Tiles on AWS (SRTM) |
 
-Everything else (body, fins, nozzle, pad, terrain, grass, sky) is generated in code.
+Everything else (body, nose cone, fins, nozzle, pad, terrain, grass, sky) is generated in code.
 If a model is missing, a simple built-in shape is used instead.
 
 No licence is granted for the code or models yet. The shoreline data stays under the ODbL.

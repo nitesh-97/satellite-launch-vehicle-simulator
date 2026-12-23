@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { VehicleConfig } from '../config/vehicle';
 import type { Label } from './labels';
 import { Plume } from './plume';
-import { nozzleGeometry } from './rocket';
+import { turned } from './turned';
+import { CHAMBER_AFT, casingOf, nozzleContour, nozzleParts, nozzleScrews } from './nozzle';
 
 /** Ground position of the test stand, metres. */
 export const TEST_SITE = new THREE.Vector3(2.4, 0, -2.2);
@@ -54,18 +55,25 @@ export class TestStand {
     this.update(config);
   }
 
-  update({ motor: { grain }, nozzle }: VehicleConfig) {
+  update(config: VehicleConfig) {
+    const { grain } = config.motor;
     for (const mesh of [...this.motor.children] as THREE.Mesh[]) mesh.geometry.dispose();
     this.motor.clear();
     const m = this.materials;
-    const radius = grain.outer / 2 + 0.005;
-    const length = grain.count * grain.length + 0.05;
+    const casing = casingOf(config.motor);
+    const radius = casing.inner + casing.wall;
+    const length = grain.count * grain.length + CHAMBER_AFT + 0.026;
     this.motor.position.set(FRONT + length, AXIS, 0);
-    this.mesh(new THREE.CylinderGeometry(radius, radius, length, 48).translate(0, length / 2, 0), m.steel, this.motor);
-    for (const y of [0.012, length - 0.012]) {
-      this.mesh(new THREE.CylinderGeometry(radius + 0.006, radius + 0.006, 0.024, 48).translate(0, y, 0), m.steel, this.motor);
-    }
-    this.mesh(nozzleGeometry(nozzle.throat / 2, nozzle.exit / 2, radius), m.nozzle, this.motor);
+    // An open steel tube with a closed front.
+    this.mesh(turned([
+      [[casing.inner, 0], [radius, 0]], [[radius, 0], [radius, length]], [[radius, length], [0, length]],
+      [[0, length], [0, length - 0.02]], [[0, length - 0.02], [casing.inner, length - 0.02]], [[casing.inner, length - 0.02], [casing.inner, 0]],
+    ]), m.steel, this.motor);
+    this.mesh(new THREE.CylinderGeometry(radius + 0.006, radius + 0.006, 0.024, 48).translate(0, length - 0.012, 0), m.steel, this.motor);
+    const { nozzle, seals, ring } = nozzleParts(config);
+    for (const seal of seals) seal.dispose(); // hidden inside the casing
+    this.mesh(nozzle, m.nozzle, this.motor);
+    for (const part of [ring, ...nozzleScrews(config)]) this.mesh(part, m.sensor, this.motor);
     // Pressure sensor near the front. The motor lies on its side, so -X here points up.
     this.mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.05, 16).rotateZ(Math.PI / 2).translate(radius + 0.02, length - 0.05, 0), m.sensor, this.motor);
     // Two cradles under the casing.
@@ -74,7 +82,7 @@ export class TestStand {
       this.mesh(new THREE.BoxGeometry(height, 0.03, 0.14).translate(-(radius + height / 2), length * f, 0), m.frame, this.motor);
       this.mesh(new THREE.TorusGeometry(radius + 0.006, 0.007, 8, 40).rotateX(Math.PI / 2).translate(0, length * f, 0), m.frame, this.motor);
     }
-    this.nozzleEnd = FRONT + length + 0.014 + nozzle.exit * 0.95;
+    this.nozzleEnd = FRONT + length - nozzleContour(config).exitAt;
     this.plume.group.position.set(this.nozzleEnd, AXIS, 0);
   }
 

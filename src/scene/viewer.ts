@@ -154,19 +154,17 @@ export class Viewer {
       return { canopy: part('Canopy'), lines: part('Lines') };
     };
     const textures = new THREE.TextureLoader();
-    const [truss, nose, chute, color, normal] = await Promise.all([
+    const [truss, chute, color, normal] = await Promise.all([
       track('truss', model('truss.glb')),
-      track('nose', model('nose.glb')),
       track('parachute', canopy()),
       track('ground colour', textures.loadAsync(`${base}textures/ground_color.webp`)),
       track('ground detail', textures.loadAsync(`${base}textures/ground_normal.webp`)),
     ]);
     if (this.disposed) {
-      truss?.dispose(); nose?.dispose(); chute?.canopy.dispose(); chute?.lines.dispose(); color?.dispose(); normal?.dispose();
+      truss?.dispose(); chute?.canopy.dispose(); chute?.lines.dispose(); color?.dispose(); normal?.dispose();
       return failed;
     }
     this.pad.addTruss(truss);
-    if (nose) this.rocket.setNoseGeometry(nose);
     if (chute) this.launch.setParachute(chute.canopy, chute.lines);
     if (color && normal) this.environment.setGroundTextures(color, normal);
     else { color?.dispose(); normal?.dispose(); }

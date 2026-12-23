@@ -1,4 +1,4 @@
-import { BASELINE, type NoseShape, type VehicleConfig } from './config/vehicle';
+import { BASELINE, nozzleFor, type NoseShape, type VehicleConfig } from './config/vehicle';
 
 /** Everything a visitor can change. SI units. */
 export interface Design {
@@ -53,7 +53,7 @@ export function toVehicle(d: Design): VehicleConfig {
   c.components.payload.mass = d.payload;
   c.noseShape = d.nose;
   Object.assign(c.fins, { span: d.span, root: d.root, tip: d.tip, sweep: d.sweep });
-  c.nozzle.throat = d.throat;
+  c.nozzle = nozzleFor(d.throat);
   Object.assign(c.motor.grain, { core: d.core, length: d.grain });
   c.recovery.mainDiameter = d.parachute;
   return c;

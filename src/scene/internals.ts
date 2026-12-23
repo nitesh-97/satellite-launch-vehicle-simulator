@@ -1,11 +1,8 @@
 import * as THREE from 'three';
 import { BASELINE, type VehicleConfig } from '../config/vehicle';
+import { casingOf, nozzleContour, nozzleScrews } from './nozzle';
+import { CUT } from './turned';
 
-/**
- * The cutaway removes a wedge of the airframe between two fins. Angles run
- * from +X toward +Z, in degrees. The wedge must stay below 180.
- */
-const CUT = { from: 5, to: 115 };
 const rad = THREE.MathUtils.degToRad;
 
 /** Direction the opening faces. */
@@ -30,7 +27,6 @@ export class Internals {
   private readonly materials = {
     steel: new THREE.MeshStandardMaterial({ color: 0xaeb4b8, roughness: 0.4, metalness: 0.6 }),
     propellant: new THREE.MeshStandardMaterial({ color: 0xd9b27c, roughness: 0.85 }),
-    graphite: new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.7, side: THREE.DoubleSide }),
     main: new THREE.MeshStandardMaterial({ color: 0xe8541e, roughness: 0.9 }),
     drogue: new THREE.MeshStandardMaterial({ color: 0xf5c518, roughness: 0.9 }),
     cord: new THREE.MeshStandardMaterial({ color: 0xf0efe6, roughness: 0.9 }),
@@ -50,25 +46,25 @@ export class Internals {
     this.clear();
     this.labels = [];
     const m = this.materials;
-    const { length, motor, nozzle } = config;
+    const { length, motor } = config;
     const { grain, aft } = motor;
     const y = (station: number) => length - station;
 
     // Motor: three separate grains in a steel casing, with a bulkhead in front.
     const stack = grain.count * grain.length;
-    const inner = grain.outer / 2 + 0.001;
+    const { inner, wall } = casingOf(motor);
     const front = aft - stack - 0.02;
-    const back = 1.84;
-    this.add('Casing', sectorTube(inner, inner + 0.004, back - front), m.steel, y(back));
+    const back = length;
+    this.add('Casing', sectorTube(inner, inner + wall, back - front), m.steel, y(back));
     this.add('Bulkhead', new THREE.CylinderGeometry(inner, inner, 0.018, 48), m.steel, y(front - 0.004));
     for (let i = 0; i < grain.count; i++) {
       this.add(`Grain ${i + 1}`, sectorTube(grain.core / 2, grain.outer / 2, grain.length - 0.007),
         m.propellant, y(aft - i * grain.length) + 0.0035);
     }
-    for (const at of [front + 0.03, back - 0.03]) {
-      this.add('Centring ring', sectorTube(inner + 0.004, config.diameter / 2 - 0.003, 0.008), m.steel, y(at));
+    for (const at of [front + 0.03, back - 0.06]) {
+      this.add('Centring ring', sectorTube(inner + wall, config.diameter / 2 - 0.003, 0.008), m.steel, y(at));
     }
-    this.add('Nozzle insert', nozzleInsert(nozzle.throat / 2, inner), m.graphite, 0);
+    for (const screw of nozzleScrews(config, (a) => a < CUT.from || a > CUT.to)) this.add('Nozzle screw', screw, m.steel, 0);
 
     // Recovery: packed size follows the parachute's canopy area.
     const pack = (config.recovery.mainDiameter / BASELINE.recovery.mainDiameter) ** (2 / 3);
@@ -117,7 +113,7 @@ export class Internals {
     label('avionics', 'Avionics and sensors', BAY.avionics, 0.01);
     label('recovery', 'Parachutes', BAY.recovery, 0.04);
     label('propellant', 'Propellant', aft - stack / 2, grain.core / 2);
-    label('nozzle', 'Nozzle', 1.885, 0.02);
+    label('nozzle', 'Nozzle', length - nozzleContour(config).throatAt, config.nozzle.throat / 2);
   }
 
   dispose() {
@@ -149,15 +145,6 @@ function sectorTube(inner: number, outer: number, length: number) {
   shape.absarc(0, 0, inner, start, end, false);
   return new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false, curveSegments: 28 })
     .rotateX(-Math.PI / 2);
-}
-
-/** Converging section that narrows from the chamber to the throat. */
-function nozzleInsert(throat: number, chamber: number) {
-  const profile = [
-    [chamber, 0.06], [chamber - 0.004, 0.06], [throat, 0.012], [throat, 0], [chamber, 0], [chamber, 0.06],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  // Lathe angles run from +Z toward +X.
-  return new THREE.LatheGeometry(profile, 48, rad(90 - CUT.from), rad(360 - (CUT.to - CUT.from)));
 }
 
 function shockCord(from: number, to: number) {

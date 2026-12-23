@@ -6,6 +6,7 @@ import { heightAt, pathAt } from './ground';
 import type { Label } from './labels';
 import { Parachute, disposeShape, simpleParachute, withPile, type ParachuteShape } from './parachute';
 import { Flame, Smoke, spread } from './plume';
+import { nozzleContour } from './nozzle';
 import type { Rocket } from './rocket';
 import type { Viewer } from './viewer';
 
@@ -94,7 +95,7 @@ export class LaunchScene {
     this.main.setDiameter(config.recovery.mainDiameter);
     this.satChute.setDiameter(config.recovery.payloadDiameter);
     this.root.visible = true;
-    this.flame.mesh.position.y = -0.014 - config.nozzle.exit * 0.95;
+    this.flame.mesh.position.y = nozzleContour(config).exitAt;
     this.reset();
   }
 
