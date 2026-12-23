@@ -23,8 +23,8 @@ const THRUST = '#3987e5', PRESSURE = '#199e70';
 export function createTestPanel(section: HTMLElement, burstPressure: number, events: TestEvents) {
   const limit = burstPressure / TEST_LIMITS.casingSafetyFactor / 1e6;
   section.innerHTML = `
-    <h2>Fire the motor on the ground first</h2>
-    <p class="vslv-hint" data-show="checks">An identical motor pushes against a load cell while a sensor records the pressure inside it.</p>
+    <h2>Fire a motor on the ground first</h2>
+    <p class="vslv-hint" data-show="checks">This comes before assembly, at a site of its own, far from the launch pad. A motor identical to the one KSLV will fly with pushes against a load cell while a sensor records the pressure inside it.</p>
     <div class="vslv-checks" role="group" aria-label="Safety checks" data-show="checks">
       ${SAFETY_CHECKS.map((text, i) => `<label><input type="checkbox" data-check="${i}" /><span>${text}</span></label>`).join('')}
     </div>
@@ -38,7 +38,7 @@ export function createTestPanel(section: HTMLElement, burstPressure: number, eve
     <div class="vslv-legend"><span class="vslv-key-measured">Measured</span><span class="vslv-key-expected">Expected from your design</span></div>
     <div data-chart="thrust"></div><div data-chart="pressure"></div>
     <div data-show="done" class="vslv-buttons">
-      <button type="button" class="vslv-primary" data-stage="launch">Continue to launch</button>
+      <button type="button" class="vslv-primary" data-stage="assembly">Continue to assembly</button>
       <button type="button" data-do="replay">Replay in slow motion</button>
       <button type="button" data-do="again">Test again</button>
     </div>

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ORDER, STEPS, type PartId } from '../assembly';
+import { ORDER, SEQUENCE, STEPS, isPart, type PartId } from '../assembly';
 import { PAD } from '../config/vehicle';
 import { CUT_FACING } from './internals';
 import type { Label } from './labels';
@@ -15,14 +15,20 @@ const RIGHT = new THREE.Vector3(CUT_FACING.z, 0, -CUT_FACING.x);
 const EXPLODED: Record<PartId, [right: number, up: number]> = {
   airframe: [0, 0],
   motor: [-0.42, 0.02], fins: [0.52, 0.02],
-  recovery: [0.4, 0], avionics: [-0.4, 0], payload: [-0.4, 0.14], nose: [0.42, 0.08],
+  main: [0.4, 0], avionics: [-0.4, -0.03], drogue: [-0.4, 0], payload: [-0.4, 0.04], nose: [0.42, 0.08],
 };
 const SNAP = 44; // px between a part and its place
 const REACH = 44; // px around a part that still counts as touching it
 const AUTO_STEP = 0.85; // s
+const RELEASE = 3.4; // seconds to show the release test
+
+const smooth = (from: number, to: number, value: number) => {
+  const t = THREE.MathUtils.clamp((value - from) / (to - from), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
 export interface AssemblerEvents {
-  /** The next step is done: a part reached its place, or the rocket its rail. */
+  /** The next step is done: a part reached its place, the release was tested, or the rocket reached its rail. */
   onFit(): void;
   onSelect(part: PartId): void;
   /** A part was brought to the rocket before its turn. */
@@ -34,12 +40,14 @@ interface Drag { part: PartId | null; plane: THREE.Plane; grab: THREE.Vector3; s
 
 /** The assembly stage in the scene: exploded parts, dragging, snapping and lifting onto the rail. */
 export class Assembler {
-  /** Fitted steps. Parts first, then the rail. */
+  /** Steps done. */
   private fitted = 0;
   private active = false;
   private auto: number | null = null;
   private drag: Drag | null = null;
   private lift: { from: THREE.Vector3; to: THREE.Vector3; t: number } | null = null;
+  /** Seconds into the release test. */
+  private release: number | null = null;
   private readonly current = new Map<PartId, THREE.Vector3>();
   private readonly centres = new Map<PartId, THREE.Vector3>();
   private readonly stand = createStand();
@@ -69,6 +77,7 @@ export class Assembler {
     this.fitted = fitted;
     this.stand.visible = true;
     this.lift = null;
+    this.endRelease();
     this.rocket.group.position.copy(fitted === STEPS ? ON_PAD : BENCH);
     for (const part of ORDER) this.move(part, this.target(part));
     this.refresh();
@@ -81,6 +90,7 @@ export class Assembler {
     this.setAuto(false);
     this.drag = null;
     this.lift = null;
+    this.endRelease();
     this.stand.visible = false;
     this.canvas.style.cursor = '';
     this.rocket.setGhost([]);
@@ -93,6 +103,8 @@ export class Assembler {
     const wasMounted = this.fitted === STEPS;
     this.fitted = fitted;
     this.drag = null;
+    this.endRelease();
+    if (SEQUENCE[fitted - 1] === 'release' && !this.stillness.matches) this.release = 0;
     if (fitted === STEPS || wasMounted) {
       this.lift = { from: this.rocket.group.position.clone(), to: fitted === STEPS ? ON_PAD : BENCH, t: 0 };
     } else {
@@ -113,8 +125,9 @@ export class Assembler {
     this.centres.clear();
     if (!this.active) return;
     const { ghost, group } = this.rocket;
-    if (this.fitted < ORDER.length) {
-      this.rocket.setGhost([ORDER[this.fitted]]);
+    const next = SEQUENCE[this.fitted];
+    if (next && next !== 'rail') {
+      this.rocket.setGhost(isPart(next) ? [next] : []);
       ghost.position.copy(BENCH);
     } else {
       this.rocket.setGhost(this.fitted === STEPS ? [] : ['airframe', 'nose', 'fins']);
@@ -124,15 +137,16 @@ export class Assembler {
   }
 
   labels(names: Record<PartId, string>): Label[] {
-    if (!this.active || this.lift) return [];
-    if (this.fitted === ORDER.length) {
+    if (!this.active || this.lift || this.release !== null) return [];
+    if (this.mounting) {
       return [
         { id: 'rocket', text: 'Drag to the rail', side: 'right', strong: true, position: this.rocket.group.position.clone().setY(this.rocket.group.position.y + 1.1) },
         { id: 'rail', text: 'Guide rail', side: 'left', position: ON_PAD.clone().setY(ON_PAD.y + 1.1) },
       ];
     }
-    return ORDER.slice(this.fitted).map((part, i) => ({
-      id: part, text: i === 0 ? `Next: ${names[part]}` : names[part], strong: i === 0,
+    const next = SEQUENCE[this.fitted];
+    return this.loose.map((part) => ({
+      id: part, text: part === next ? `Next: ${names[part]}` : names[part], strong: part === next,
       side: EXPLODED[part][0] < 0 ? 'left' as const : 'right' as const,
       position: this.centre(part).clone(),
     }));
@@ -149,7 +163,11 @@ export class Assembler {
       this.rocket.group.position.y += Math.sin(k * Math.PI) * 0.12;
       this.rocket.updateCut();
       if (l.t === 1) this.lift = null;
-    } else if (this.fitted === ORDER.length && this.drag?.part !== null) {
+    } else if (this.release !== null) {
+      this.release += dt;
+      this.showRelease(this.release);
+      if (this.release >= RELEASE) this.endRelease();
+    } else if (this.mounting && this.drag?.part !== null) {
       // Let go before reaching the rail: glide back to the stand.
       this.approach(this.rocket.group.position, BENCH, still ? 1 : 1 - Math.exp(-dt * 8));
       this.rocket.updateCut();
@@ -159,7 +177,7 @@ export class Assembler {
       const now = this.current.get(part)!;
       if (this.approach(now, this.target(part), still ? 1 : 1 - Math.exp(-dt * 8))) this.move(part, now);
     }
-    if (this.auto !== null && !this.lift && !this.drag) {
+    if (this.auto !== null && !this.lift && !this.drag && this.release === null) {
       this.auto += dt;
       if (this.auto >= AUTO_STEP) {
         this.auto = 0;
@@ -181,8 +199,29 @@ export class Assembler {
     });
   }
 
+  /** Everything is fitted, and the rocket is waiting to go on its rail. */
+  private get mounting() { return SEQUENCE[this.fitted] === 'rail'; }
+
+  /** Parts not fitted yet. */
+  private get loose() { return SEQUENCE.slice(this.fitted).filter(isPart); }
+
+  /** The nose comes off, then the body opens at the middle band, and both go back. */
+  private showRelease(t: number) {
+    const back = 1 - smooth(RELEASE - 0.9, RELEASE, t);
+    const forward = 0.2 * smooth(1.2, 1.6, t) * back, nose = forward + 0.3 * smooth(0.1, 0.5, t) * back;
+    const up = (y: number) => ({ shift: new THREE.Vector3(0, y, 0), turn: new THREE.Quaternion() });
+    this.rocket.setPose('nose', up(nose));
+    this.rocket.setPose('forward', up(forward));
+  }
+
+  private endRelease() {
+    this.release = null;
+    this.rocket.setPose('nose', null);
+    this.rocket.setPose('forward', null);
+  }
+
   private target(part: PartId) {
-    if (ORDER.indexOf(part) < this.fitted) return this.scratch.set(0, 0, 0);
+    if (SEQUENCE.indexOf(part) < this.fitted) return this.scratch.set(0, 0, 0);
     const [right, up] = EXPLODED[part];
     return this.scratch.copy(RIGHT).multiplyScalar(right).setY(up);
   }
@@ -230,13 +269,13 @@ export class Assembler {
 
   /** What the pointer is on: a loose part, `null` for the finished rocket, or nothing. */
   private pick(event: PointerEvent): PartId | null | undefined {
-    if (this.lift || this.fitted === STEPS) return undefined;
+    if (this.lift || this.release !== null || this.fitted === STEPS) return undefined;
     this.aim(event);
-    if (this.fitted === ORDER.length) {
+    if (this.mounting) {
       return this.raycaster.intersectObject(this.rocket.group, true).length ? null : undefined;
     }
     let best: PartId | undefined, nearest = Infinity;
-    const loose = ORDER.slice(this.fitted);
+    const { loose } = this;
     for (const part of loose) {
       const [hit] = this.raycaster.intersectObjects(this.rocket.meshesOf(part), true);
       if (hit && hit.distance < nearest) { nearest = hit.distance; best = part; }
@@ -300,23 +339,23 @@ export class Assembler {
     }
     this.move(drag.part, to);
     if (this.gap(this.centre(drag.part), this.centre(drag.part, true)) > SNAP) return;
-    if (drag.part === ORDER[this.fitted]) this.fit();
+    if (drag.part === SEQUENCE[this.fitted]) this.fit();
     else {
       this.events.onTooEarly(drag.part);
-      this.release();
+      this.drop();
     }
   };
 
   private readonly onUp = (event: PointerEvent) => {
-    if (this.drag?.id === event.pointerId) this.release();
+    if (this.drag?.id === event.pointerId) this.drop();
   };
 
   private fit() {
-    this.release();
+    this.drop();
     this.events.onFit();
   }
 
-  private release() {
+  private drop() {
     this.drag = null;
     this.canvas.style.cursor = '';
   }

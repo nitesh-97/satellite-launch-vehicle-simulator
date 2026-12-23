@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ORDER, balance, fittedParts, partsOf } from '../src/assembly';
+import { ORDER, SEQUENCE, STEPS, balance, fittedParts, isPart, partsOf } from '../src/assembly';
 import { BASELINE } from '../src/config/vehicle';
 import { DEFAULT_DESIGN, toVehicle } from '../src/design';
 import { Rocket, partOf } from '../src/scene/rocket';
 import { massProperties, simulateMotor } from '../src/sim';
 
 describe('assembly', () => {
-  it.each([DEFAULT_DESIGN, { ...DEFAULT_DESIGN, payload: 3, span: 0.26, core: 0.05, grain: 0.22 }])(
+  it.each([DEFAULT_DESIGN, { ...DEFAULT_DESIGN, payload: 0.3, span: 0.26, core: 0.05, grain: 0.18 }])(
     'ends at the mass and balance used in flight', (design) => {
       const vehicle = toVehicle(design), motor = simulateMotor(vehicle);
-      const built = balance(fittedParts(partsOf(vehicle, motor), ORDER.length));
+      const built = balance(fittedParts(partsOf(vehicle, motor), STEPS));
       const flown = massProperties(vehicle, motor.propellantMass);
       expect(built.mass).toBeCloseTo(flown.mass, 9);
       expect(built.cg).toBeCloseTo(flown.cg, 9);
@@ -18,9 +18,19 @@ describe('assembly', () => {
 
   it('gets heavier with every part', () => {
     const parts = partsOf(BASELINE, simulateMotor(BASELINE));
-    const masses = [...ORDER.keys(), ORDER.length].map((n) => balance(fittedParts(parts, n)).mass);
+    const masses = [...SEQUENCE.keys(), STEPS].map((n) => balance(fittedParts(parts, n)).mass);
     expect(masses[0]).toBe(BASELINE.components.airframe.mass);
-    for (let i = 1; i < masses.length; i++) expect(masses[i]).toBeGreaterThan(masses[i - 1]);
+    SEQUENCE.forEach((step, i) => {
+      if (isPart(step)) expect(masses[i + 1]).toBeGreaterThan(masses[i]);
+      else expect(masses[i + 1]).toBe(masses[i]);
+    });
+  });
+
+  it('tests the parachute release with no motor in the rocket, and loads the motor last', () => {
+    expect(ORDER.at(-1)).toBe('motor');
+    expect(SEQUENCE.indexOf('release')).toBeLessThan(SEQUENCE.indexOf('motor'));
+    for (const part of ['avionics', 'main', 'drogue', 'nose'] as const) expect(SEQUENCE.indexOf(part)).toBeLessThan(SEQUENCE.indexOf('release'));
+    expect(SEQUENCE.at(-1)).toBe('rail');
   });
 
   it('assigns every mesh to a part', () => {

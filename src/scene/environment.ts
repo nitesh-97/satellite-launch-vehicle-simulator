@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { dirtAt, heightAt, noise } from './ground';
+import { LAUNCH_SITE } from '../config/site';
+import { LAKE, dirtAt, heightAt, noise } from './ground';
 
 export interface EnvironmentQuality {
   rings: number;
@@ -33,6 +34,7 @@ export class Environment {
     cam.far = 30;
     this.group.add(this.sun, this.sun.target);
     this.addTerrain(quality);
+    this.addLake();
     this.addGrass(quality.grass);
   }
 
@@ -115,6 +117,7 @@ export class Environment {
           }`)
         .replace('#include <map_fragment>', `
           vec2 g = vGround;
+          if (g.y > ${LAUNCH_SITE.shore.toFixed(1)} + (gNoise(g * 0.006) - 0.5) * 90.0) discard; // the reservoir
           vec3 turf = mix(vec3(0.085, 0.19, 0.03), vec3(0.21, 0.30, 0.065), gNoise(g * 0.012) * 0.6 + gNoise(g * 0.05) * 0.4);
           // Fields: skewed rectangles, each with its own colour, divided by hedges.
           vec2 f = vec2(g.x * 0.94 + g.y * 0.34, g.y * 0.94 - g.x * 0.34) / vec2(230.0, 150.0);
@@ -138,6 +141,16 @@ export class Environment {
   }
 
   private terrain!: THREE.MeshStandardMaterial;
+
+  /** Hirakud Reservoir, from the shore to the horizon. */
+  private addLake() {
+    const material = new THREE.MeshStandardMaterial({ color: 0x2b6f86, roughness: 0.22, metalness: 0.05 });
+    this.disposables.push(material);
+    const from = LAUNCH_SITE.shore - 60;
+    const lake = new THREE.Mesh(new THREE.PlaneGeometry(80000, 40000, 40, 40).rotateX(-Math.PI / 2).translate(0, LAKE, 20000 + from), material);
+    lake.name = 'Reservoir';
+    this.group.add(lake);
+  }
 
   private addTerrain({ rings, segments }: EnvironmentQuality) {
     // Rings that widen with distance: fine detail by the pad, few triangles far away.
@@ -168,10 +181,11 @@ export class Environment {
     this.terrain = new THREE.MeshStandardMaterial({ roughness: 1, normalScale: new THREE.Vector2(0.8, 0.8) });
     this.terrain.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float dirt;\nvarying float vDirt;\nvarying vec2 vGround;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDirt = dirt;\nvGround = position.xz;');
+        .replace('#include <common>', '#include <common>\nattribute float dirt;\nvarying float vHeight;\nvarying float vDirt;\nvarying vec2 vGround;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDirt = dirt;\nvGround = position.xz;\nvHeight = position.y;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
+          varying float vHeight;
           varying float vDirt;
           varying vec2 vGround;
           float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -182,6 +196,7 @@ export class Environment {
                        mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y);
           }`)
         .replace('#include <map_fragment>', `
+          if (vHeight < ${(LAKE - 1).toFixed(1)}) discard; // hidden under the water
           vec3 soil = vec3(0.30, 0.19, 0.11);
           #ifdef USE_MAP
             // Two scales hide the texture's repetition.

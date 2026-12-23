@@ -1,28 +1,61 @@
 import type { DamConfig } from './config/dam';
-import { sound, type PicosatDescent, type Sounding } from './sim';
+import { LAUNCH_SITE, downwind } from './config/site';
+import { BREEZE, LEEWAY, barometerHeight, bedAt, pressureAt, sound, jitter, type CanSatDescent, type Sounding } from './sim';
 
 export type MissionPhase = 'ready' | 'descending' | 'drifting' | 'surveyed' | 'combining' | 'combined';
 
-/** Metres above the water where the mission picks up the Picosat's descent. */
+/** Metres above the water where the mission picks up the CanSat's descent. */
 const START = 60;
-/** The breeze carries the Picosat 300 m in 10 minutes, shown 30 times faster. */
-export const DRIFT = { seconds: 600, speedUp: 30, every: 10 };
+/** Afloat, the CanSat moves only 36 m in 10 minutes, shown 30 times faster. */
+export const DRIFT = { seconds: 600, speedUp: 30, every: 10, speed: BREEZE * LEEWAY };
+/** The water is too shallow for the sonar closer to the shore than this, metres. */
+const SHALLOWS = 15;
+/** Barometer error, Pa: a steady part and a random part. About 0.3 m and 0.5 m of height. */
+const BAROMETER = { offset: 4, noise: 6 };
 const COMBINE = 3.5; // seconds to show the other survey lines
 
-/** Steps through the Picosat's landing, its drift and the combined survey. */
+/** A CanSat average beside the official value, metres. */
+export interface DataCheck { measured: number; official: number; limit: number }
+
+const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
+
+/** Steps through the CanSat's landing, its drift and the reservoir's boat survey. */
 export class MissionRun {
   phase: MissionPhase = 'ready';
   /** Seconds in this phase, in real or sped-up time as shown. */
   clock = 0;
   readonly readings: Sounding[];
+  /** The mission's success check: do the CanSat's readings agree with the official ones? */
+  readonly check: { level: DataCheck; depth: DataCheck; passed: boolean };
   private readonly from: number;
 
-  /** `descent` is null when the rocket never released the Picosat. */
-  constructor(dam: DamConfig, readonly descent: PicosatDescent | null) {
+  /** The descent, if it ends on the water. */
+  readonly descent: CanSatDescent | null;
+  /** True when the breeze did not carry the CanSat as far as the water. */
+  readonly ashore: boolean;
+
+  /**
+   * `descent` is null when the rocket never released the CanSat. `reach` is how far from the pad it
+   * lands: the same drift as in the Launch stage.
+   */
+  constructor(dam: DamConfig, descent: CanSatDescent | null, readonly reach = descent ? descent.duration * BREEZE : 0) {
+    this.ashore = !!descent && reach < LAUNCH_SITE.shore + SHALLOWS;
+    this.descent = this.ashore ? null : descent;
     this.readings = Array.from({ length: DRIFT.seconds / DRIFT.every + 1 }, (_, i) => {
-      const { u, x } = driftAt(i * DRIFT.every);
+      const { u, x } = downwind(reach + i * DRIFT.every * DRIFT.speed);
       return sound(dam, 2000, u, x, i + 1);
     });
+    const pad = dam.surveyLevel + LAUNCH_SITE.above, padPressure = pressureAt(pad);
+    const level = {
+      measured: mean(this.readings.map((_, i) =>
+        pad + barometerHeight(pressureAt(dam.surveyLevel) + BAROMETER.offset + BAROMETER.noise * jitter(500 + i), padPressure))),
+      official: dam.surveyLevel, limit: 1,
+    };
+    const depth = {
+      measured: mean(this.readings.map((r) => r.depth)),
+      official: mean(this.readings.map((r) => dam.surveyLevel - bedAt(dam, 2000, r.u, r.x))), limit: 0.3,
+    };
+    this.check = { level, depth, passed: [level, depth].every((c) => Math.abs(c.measured - c.official) <= c.limit) };
     const start = descent?.samples.find((s) => s.altitude <= START);
     this.from = start?.time ?? 0;
   }
@@ -61,7 +94,13 @@ export class MissionRun {
     return this.phase === 'drifting' ? this.clock : DRIFT.seconds;
   }
 
-  get position() { return driftAt(this.drifted); }
+  get position() {
+    if (!this.descent) return downwind(this.reach);
+    // Still in the air, the breeze has some way left to carry it.
+    const left = this.phase === 'ready' || this.phase === 'descending'
+      ? Math.max(0, this.descent.duration - this.from - (this.phase === 'ready' ? 0 : this.clock)) : 0;
+    return downwind(this.reach - left * BREEZE + this.drifted * DRIFT.speed);
+  }
 
   /** Readings taken so far. */
   get taken() {
@@ -79,10 +118,4 @@ export class MissionRun {
     this.phase = phase;
     this.clock = 0;
   }
-}
-
-/** Where the Picosat is after drifting for some seconds. */
-function driftAt(seconds: number) {
-  const t = seconds / DRIFT.seconds;
-  return { u: 760 - 230 * t, x: 720 + 195 * t + 9 * Math.sin(t * 9) };
 }

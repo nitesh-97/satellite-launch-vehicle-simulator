@@ -22,15 +22,15 @@ export const NOSE_SHAPES: NoseShape[] = ['ogive', 'cone', 'ellipse'];
 
 /** Slider limits in SI units. `step` applies to the slider only; sized values can fall between steps. */
 export const RANGES: Record<SliderKey, { min: number; max: number; step: number }> = {
-  payload: { min: 0.5, max: 3, step: 0.1 },
-  target: { min: 500, max: 2000, step: 50 },
+  payload: { min: 0.1, max: 1, step: 0.05 },
+  target: { min: 700, max: 2000, step: 50 },
   span: { min: 0.1, max: 0.26, step: 0.005 },
   root: { min: 0.18, max: 0.4, step: 0.005 },
   tip: { min: 0.04, max: 0.18, step: 0.005 },
   sweep: { min: 0, max: 0.2, step: 0.005 },
   throat: { min: 0.012, max: 0.03, step: 0.0005 },
   core: { min: 0.05, max: 0.092, step: 0.001 },
-  grain: { min: 0.08, max: 0.22, step: 0.005 },
+  grain: { min: 0.08, max: 0.18, step: 0.005 },
   parachute: { min: 0.8, max: 3, step: 0.05 },
 };
 
@@ -56,6 +56,8 @@ export function toVehicle(d: Design): VehicleConfig {
   c.nozzle = nozzleFor(d.throat);
   Object.assign(c.motor.grain, { core: d.core, length: d.grain });
   c.recovery.mainDiameter = d.parachute;
+  // The CanSat's own parachute is cut to land any mass at the same speed.
+  c.recovery.payloadDiameter *= Math.sqrt(d.payload / BASELINE.components.payload.mass);
   return c;
 }
 

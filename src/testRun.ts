@@ -1,7 +1,7 @@
 import { TEST_WINDOW, type StaticTest } from './sim';
 
 export type TestPhase = 'checks' | 'armed' | 'countdown' | 'firing' | 'done';
-export const SAFETY_CHECKS = ['Everyone is clear of the area', 'The motor is clamped to the stand', 'Both sensors read zero'];
+export const SAFETY_CHECKS = ['The motor is clamped to the stand', 'Both sensors read zero', 'The igniter is fitted, with its leads disconnected', 'Everyone is at least 100 m away'];
 const COUNTDOWN = 5;
 
 /** Safety checks, arming, countdown and firing. Time only moves through `tick`. */

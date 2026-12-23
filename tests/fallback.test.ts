@@ -13,7 +13,7 @@ it('shows the picture and the calculated flight without WebGL', () => {
   const html = render();
   expect(html).toContain('src="/vslv/preview.webp"');
   expect(html).toContain('150 mm wide');
-  expect(html).toContain('1,233 m');
+  expect(html).toContain('1,225 m');
 });
 
 it('leaves out flight figures for a design that cannot fly', () => {

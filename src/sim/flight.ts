@@ -57,7 +57,7 @@ export interface FlightResult {
 /**
  * Vertical flight from ignition to landing. Speed is updated before position.
  * Parachutes open instantly, and the full dry mass descends (slightly
- * conservative, since the Picosat leaves at apogee).
+ * conservative, since the CanSat leaves at apogee).
  *
  * A rocket with its CP ahead of its loaded CG tumbles once off the rail. That is
  * represented by average broadside drag and no useful thrust: a teaching

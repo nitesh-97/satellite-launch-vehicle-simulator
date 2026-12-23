@@ -1,15 +1,24 @@
 import * as THREE from 'three';
 import type { PartId } from '../assembly';
-import type { VehicleConfig } from '../config/vehicle';
+import { JOINT, LUGS, type VehicleConfig } from '../config/vehicle';
 import { CUT_PLANES, Internals } from './internals';
 import { noseGeometry } from './nose';
 import { casingOf, nozzleParts } from './nozzle';
 import { turned } from './turned';
 
-/** Forward end of each airframe joint, as a fraction of the body tube from the aft end. */
-const JOINTS = [0.008, 0.52, 0.985];
+/** White bands, as a fraction of the body tube from the aft end. The body opens at the middle one. */
+const BANDS = [0.008, 0.52, 0.985];
 
 const AFT_RING = 0.006; // thickness, metres
+/** The motor section ends in a sleeve one body diameter long, which slides into the forward section. */
+export const COUPLER = 0.15;
+
+/** Sections that come apart for the parachutes. The nose takes the drogue and the CanSat with it. */
+export type Piece = 'nose' | 'forward';
+const PIECES: [RegExp, Piece][] = [[/^(Nose$|CanSat|Drogue)/, 'nose'], [/^(Body forward|Slot|Band 3|Lug 2|Avionics)/, 'forward']];
+const pieceOf = (name: string) => PIECES.find(([pattern]) => pattern.test(name))?.[1];
+/** Movement of a section from its place, turning about its aft end. */
+export interface PiecePose { shift: THREE.Vector3; turn: THREE.Quaternion }
 
 /** Which assembly part each mesh belongs to, by name. */
 const PART_NAMES: [RegExp, PartId][] = [
@@ -17,9 +26,10 @@ const PART_NAMES: [RegExp, PartId][] = [
   [/^Fin/, 'fins'],
   [/^Nose$/, 'nose'],
   [/^(Casing|Bulkhead|Grain|Centring|Nozzle)/, 'motor'],
-  [/^(Main|Drogue|Shock|Actuator)/, 'recovery'],
+  [/^Main/, 'main'],
+  [/^Drogue/, 'drogue'],
   [/^Avionics/, 'avionics'],
-  [/^Picosat/, 'payload'],
+  [/^CanSat/, 'payload'],
 ];
 export const partOf = (name: string) => PART_NAMES.find(([pattern]) => pattern.test(name))?.[1];
 
@@ -36,6 +46,7 @@ export class Rocket {
   // The cut follows the rocket.
   private readonly cut = CUT_PLANES.map((p) => p.clone());
   private readonly offsets = new Map<PartId, THREE.Vector3>();
+  private readonly poses = new Map<Piece, PiecePose>();
   private ghosted: PartId[] = [];
   private readonly ghostMaterial = new THREE.MeshBasicMaterial({
     color: 0x5dff62, transparent: true, opacity: 0.3, depthWrite: false,
@@ -97,6 +108,19 @@ export class Rocket {
     return this.offsets.get(part) ?? new THREE.Vector3();
   }
 
+  /** Moves a section that has come apart, or puts it back with `null`. */
+  setPose(piece: Piece, pose: PiecePose | null) {
+    if (pose) this.poses.set(piece, pose);
+    else if (!this.poses.delete(piece)) return;
+    this.place();
+  }
+
+  /** Height of a section's aft end when fitted. */
+  baseOf(piece: Piece) {
+    const { length, noseLength } = this.config;
+    return length - (piece === 'nose' ? noseLength : JOINT);
+  }
+
   /** Shows see-through copies of these parts where they belong. */
   setGhost(parts: PartId[]) {
     if (parts.join() === this.ghosted.join()) return;
@@ -128,6 +152,15 @@ export class Rocket {
         child.position.copy(home);
         const offset = this.offsets.get(part);
         if (offset) child.position.add(offset);
+        const turn = (child.userData.turn ??= child.quaternion.clone()) as THREE.Quaternion;
+        child.quaternion.copy(turn);
+        const piece = pieceOf(child.name), pose = piece && this.poses.get(piece);
+        if (pose) {
+          const base = this.baseOf(piece);
+          child.position.y -= base;
+          child.position.applyQuaternion(pose.turn).add(pose.shift).y += base;
+          child.quaternion.premultiply(pose.turn);
+        }
       }
     }
     this.updateCut();
@@ -189,7 +222,13 @@ export class Rocket {
     const r = diameter / 2;
     const tube = length - noseLength;
 
-    this.add('Body', new THREE.CylinderGeometry(r, r, tube, 64, 1, true).translate(0, tube / 2, 0), m.shell);
+    const joint = length - JOINT;
+    this.add('Body', new THREE.CylinderGeometry(r, r, joint, 64, 1, true).translate(0, joint / 2, 0), m.shell);
+    this.add('Body forward', new THREE.CylinderGeometry(r, r, tube - joint, 64, 1, true).translate(0, (tube + joint) / 2, 0), m.shell);
+    const sleeve = r - 0.003, low = joint - 0.03, high = joint + COUPLER;
+    this.add('Body coupler', turned([
+      [[sleeve - 0.003, low], [sleeve, low]], [[sleeve, low], [sleeve, high]], [[sleeve, high], [sleeve - 0.003, high]], [[sleeve - 0.003, high], [sleeve - 0.003, low]],
+    ], open), m.shell);
     // The aft ring centres the motor and leaves its end open for the nozzle.
     const casing = casingOf(motor);
     const hole = casing.inner + casing.wall;
@@ -197,7 +236,7 @@ export class Rocket {
       [[hole, 0], [r - 0.0005, 0]], [[r - 0.0005, 0], [r - 0.0005, AFT_RING]], [[r - 0.0005, AFT_RING], [hole, AFT_RING]],
     ]), m.shell);
 
-    JOINTS.forEach((at, i) => {
+    BANDS.forEach((at, i) => {
       const h = 0.012;
       this.add(`Band ${i + 1}`,
         new THREE.CylinderGeometry(r * 1.012, r * 1.012, h, 64, 1, true).translate(0, at * tube, 0), m.band);
@@ -227,13 +266,18 @@ export class Rocket {
       if (open) this.add('Nozzle seal', seal, m.seal);
       else seal.dispose();
     }
-    // Seen from below. The cutaway shows the whole casing instead.
+    // Seen from below, and where the body has opened. The cutaway shows the real parts instead.
     if (!open) {
+      const front = length - (motor.aft - motor.grain.count * motor.grain.length - 0.02);
+      this.add('Casing front', new THREE.CylinderGeometry(sleeve, sleeve, 0.01, 48).translate(0, front, 0), m.lug);
+      for (const station of [0.8, 0.94]) {
+        this.add('Body forward plate', new THREE.CylinderGeometry(sleeve, sleeve, 0.005, 48).translate(0, length - station, 0), m.lug);
+      }
       this.add('Casing end', new THREE.CylinderGeometry(casing.inner, casing.inner, 0.05, 48, 1, true).translate(0, 0.025, 0), m.casing);
     }
 
     // Launch lugs run on the rail, on the -X side.
-    for (const [i, at] of [0.1, 0.6].entries()) {
+    for (const [i, at] of LUGS.entries()) {
       this.add(`Lug ${i + 1}`,
         new THREE.BoxGeometry(0.024, 0.045, 0.02).translate(-r - 0.01, at * tube, 0), m.lug);
     }

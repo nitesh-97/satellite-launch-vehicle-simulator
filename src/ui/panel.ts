@@ -6,17 +6,17 @@ import type { CameraName } from '../scene/launch';
 import type { ViewName } from '../scene/viewer';
 import { GRAVITY } from '../sim';
 
-export type StageName = 'capacity' | 'design' | 'assembly' | 'test' | 'launch' | 'dam';
-export const STAGES: StageName[] = ['capacity', 'design', 'assembly', 'test', 'launch', 'dam'];
+export type StageName = 'capacity' | 'design' | 'test' | 'assembly' | 'launch' | 'dam';
+export const STAGES: StageName[] = ['capacity', 'design', 'test', 'assembly', 'launch', 'dam'];
 const STAGE_NAMES: Record<StageName, string> = { capacity: 'Capacity', design: 'Design', assembly: 'Assembly', test: 'Test', launch: 'Launch', dam: 'Dam' };
 const CAMERAS: [CameraName, string][] = [['ground', 'Ground'], ['chase', 'Chase'], ['onboard', 'Onboard'], ['free', 'Free']];
-const DAM_CAMERAS: [DamCamera, string][] = [['dam', 'Dam'], ['picosat', 'Picosat'], ['above', 'Above']];
+const DAM_CAMERAS: [DamCamera, string][] = [['dam', 'Dam'], ['cansat', 'CanSat'], ['above', 'Above']];
 
 const mm = (m: number) => `${(Math.round(m * 1e4) / 10).toLocaleString('en')} mm`;
 const whole = (n: number) => Math.round(n).toLocaleString('en');
 
 const SLIDERS: Record<SliderKey, { label: string; format: (v: number) => string }> = {
-  payload: { label: 'Payload mass', format: (v) => `${v.toFixed(1)} kg` },
+  payload: { label: 'Payload mass', format: (v) => `${v.toFixed(2)} kg` },
   target: { label: 'Target apogee', format: (v) => `${whole(v)} m` },
   span: { label: 'Span', format: mm },
   root: { label: 'Root length', format: mm },
@@ -61,8 +61,8 @@ export interface PanelState {
   camera: CameraName;
   /** Null once the visitor has moved the camera. */
   damCamera: DamCamera | null;
-  /** The Picosat is not shown in the survey views. */
-  picosat: boolean;
+  /** The CanSat is not shown in the survey views. */
+  cansat: boolean;
 }
 
 /** Fills the side panel and the view bar. Returns a function that shows a new state. */
@@ -112,11 +112,11 @@ export function createPanel(panel: HTMLElement, canvasArea: HTMLElement, events:
           ${NOSE_SHAPES.map((n) => `<label><input type="radio" name="vslv-nose" value="${n}" /><span>${NOSES[n]}</span></label>`).join('')}
         </div></fieldset>
         <details><summary>Sensors on board</summary><ul>${SENSORS.map((s) => `<li>${s}</li>`).join('')}</ul></details>
-        <button type="button" class="vslv-primary" data-stage="assembly">Continue to assembly</button>
+        <button type="button" class="vslv-primary" data-stage="test">Continue to static test</button>
         <button type="button" data-action="reset">Reset to standard KSLV</button>
       </section>
-      <section data-for="assembly"></section>
       <section data-for="test"></section>
+      <section data-for="assembly"></section>
       <section data-for="launch"></section>
       <section data-for="dam"></section>
     </div>`;
@@ -161,7 +161,7 @@ export function createPanel(panel: HTMLElement, canvasArea: HTMLElement, events:
     if (dataset.action === 'recentre') events.onRecentre();
   });
 
-  return ({ design, result, stage, view, camera, damCamera, picosat }: PanelState) => {
+  return ({ design, result, stage, view, camera, damCamera, cansat }: PanelState) => {
     current = design;
     const { motor, flight, ratings } = result;
     for (const input of sliders) {
@@ -216,7 +216,7 @@ export function createPanel(panel: HTMLElement, canvasArea: HTMLElement, events:
     for (const el of all('[data-camera]')) el.setAttribute('aria-pressed', String(el.dataset.camera === camera));
     for (const el of all<HTMLButtonElement>('[data-dam-camera]')) {
       el.setAttribute('aria-pressed', String(el.dataset.damCamera === damCamera));
-      if (el.dataset.damCamera === 'picosat') el.disabled = !picosat;
+      if (el.dataset.damCamera === 'cansat') el.disabled = !cansat;
     }
     if (shownStage !== stage) scroll.scrollTop = 0;
     shownStage = stage;

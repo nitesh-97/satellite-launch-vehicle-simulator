@@ -1,5 +1,6 @@
 import type { DamConfig } from '../config/dam';
-import { DRIFT, type MissionRun } from '../missionRun';
+import { LAUNCH_SITE } from '../config/site';
+import { DRIFT, type DataCheck, type MissionRun } from '../missionRun';
 import { DEPTH_BAND, DEPTH_COLORS, SILT_BAND, SILT_COLORS, STRETCH } from '../scene/dam';
 import {
   DAM_LIMITS, crossSection, damLoads, forecastLevels, siltAtDam, siltedCurve, storageAt, surfaceAreaAt, surveyZones, surveyedVolume,
@@ -69,20 +70,23 @@ export function forecast(survey: Survey, s: DamSettings) {
   return forecastLevels(survey.dam, s.level, s.inflow, s.outflow, FORECAST_DAYS, s.silted ? siltedCurve(survey) : undefined);
 }
 
-/** Fills the Dam section: the Picosat's mission, then three views of one survey. */
+/** Fills the Dam section: the CanSat's mission and data check, then three views of one boat survey. */
 export function createDamPanel(section: HTMLElement, dam: DamConfig, events: DamEvents) {
   section.innerHTML = `
-    <h2>Survey ${dam.name} with the Picosat</h2>
+    <h2>Check the CanSat at ${dam.name}</h2>
     <p class="vslv-hint">On the Mahanadi in Odisha, India. Opened in 1957, it is 4.8 km long, or 25.8 km with its dykes.</p>
     <div data-mission>
-      <p class="vslv-hint" data-phase="ready">KSLV released the Picosat at its highest point. It comes down on its own parachute and lands on the water. The dam's levels, storage and gates are published figures. The flight here and every sonar reading are simulated.</p>
+      <p class="vslv-hint" data-phase="ready"><span data-out="reach"></span> The dam's levels, storage and gates are published figures. The flight and every reading here are simulated.</p>
       <div data-blocked></div>
       <div class="vslv-buttons">
-        <button type="button" class="vslv-primary" data-do="land" data-phase="ready">Land the Picosat</button>
-        <button type="button" data-do="combine" data-phase="ready descending drifting">Skip to all surveys</button>
+        <button type="button" class="vslv-primary" data-do="land" data-phase="ready">Land the CanSat</button>
+        <button type="button" data-do="combine" data-phase="ready descending drifting">Skip to the reservoir data</button>
       </div>
-      <div data-phase="surveyed">${message('good', 'One track is not a map', 'The Picosat measured a single line, 300 m long. Add the simulated lines from later missions to map the whole bed.')}</div>
-      <div class="vslv-buttons" data-phase="surveyed"><button type="button" class="vslv-primary" data-do="combine">Combine surveys</button></div>
+      <div data-verdict data-phase="surveyed"></div>
+      <table class="vslv-zones" data-phase="surveyed"><thead><tr><th scope="col">Average, m</th><th scope="col">CanSat</th><th scope="col">Official</th><th scope="col">Apart</th></tr></thead><tbody data-check-table></tbody></table>
+      <p class="vslv-hint" data-phase="surveyed" data-check-note></p>
+      <p class="vslv-hint" data-phase="surveyed">One CanSat cannot map a reservoir: this track is only ${whole(DRIFT.seconds * DRIFT.speed)} m long. The next views use a simulated boat survey of about 245 km.</p>
+      <div class="vslv-buttons" data-phase="surveyed"><button type="button" class="vslv-primary" data-do="combine">See the reservoir data</button></div>
       <div class="vslv-telemetry">
         <p><span>Mission</span><b role="status" data-out="stage"></b></p>
         <dl>${[['height', 'Height above water'], ['depth', 'Water depth'], ['echo', 'Echo time'], ['bed', 'Bed above the sea'], ['count', 'Readings'], ['drift', 'Drifted']]
@@ -107,9 +111,9 @@ export function createDamPanel(section: HTMLElement, dam: DamConfig, events: Dam
         <h3>Published surveys</h3>
         <table class="vslv-zones"><thead><tr><th scope="col">Year</th><th scope="col">Storage, million m³</th><th scope="col">Lost</th></tr></thead><tbody>${dam.surveys.map(([year, storage]) =>
     `<tr><th scope="row">${year}</th><td>${millions(storage)}</td><td>${((1 - storage / dam.storage) * 100).toFixed(1)}%</td></tr>`).join('')}</tbody></table>
-        <h3>Where to remove silt first</h3>
+        <h3>Where to remove silt first, in this estimate</h3>
         <table class="vslv-zones"><thead><tr><th scope="col">Zone</th><th scope="col">Silt, million m³</th><th scope="col">Priority</th></tr></thead><tbody data-removal></tbody></table>
-        <p class="vslv-hint">High priority means 4 m of silt or more on average; medium means 2.5 m. Between published surveys, silt grows in a straight line. ${STRETCHED}</p>
+        <p class="vslv-hint">How much silt there is comes from published surveys, but where it lies is our estimate. A real plan needs a measured survey. High priority means 4 m of silt or more on average; medium means 2.5 m. Between published surveys, silt grows in a straight line. ${STRETCHED}</p>
       </div>
       <div data-view-of="capacity">
         ${slider('level')}${slider('inflow')}${slider('outflow')}
@@ -131,7 +135,7 @@ export function createDamPanel(section: HTMLElement, dam: DamConfig, events: Dam
         <div data-chart="section"></div>
         <div class="vslv-legend"><span class="vslv-key-bed">Bed with silt</span><span class="vslv-key-expected">Original bed</span></div>
         <table><tbody data-section></tbody></table>
-        <h3>Where to restore depth first</h3>
+        <h3>Where to restore depth first, in this estimate</h3>
         <table class="vslv-zones"><thead><tr><th scope="col">Zone</th><th scope="col">Depth lost</th><th scope="col">Priority</th></tr></thead><tbody data-maintenance></tbody></table>
         <p class="vslv-hint">Average depth when the reservoir is full. High priority has lost 30% of it or more; medium has lost 20%. ${STRETCHED}</p>
       </div>
@@ -187,7 +191,7 @@ export function createDamPanel(section: HTMLElement, dam: DamConfig, events: Dam
     const { phase, taken } = run;
     const reading = taken ? run.readings[taken - 1] : null;
     text('stage', {
-      ready: run.descent ? 'Ready' : 'No Picosat', descending: 'Under its parachute', drifting: `Sonar on, shown ${DRIFT.speedUp}×`,
+      ready: run.descent ? 'Ready' : run.ashore ? 'On the shore' : 'No CanSat', descending: 'Under its parachute', drifting: `Sonar on, shown ${DRIFT.speedUp}×`,
       surveyed: 'Track complete', combining: 'Adding survey lines', combined: 'Survey complete',
     }[phase]);
     text('height', phase === 'ready' ? '–' : metres(run.altitude));
@@ -195,14 +199,25 @@ export function createDamPanel(section: HTMLElement, dam: DamConfig, events: Dam
     text('echo', reading ? `${(reading.echo * 1000).toFixed(1)} ms` : '–');
     text('bed', reading ? metres(reading.bed) : '–');
     text('count', `${taken} of ${run.readings.length}`);
-    text('drift', `${whole(run.drifted / 2)} m`);
+    text('drift', `${whole(run.drifted * DRIFT.speed)} m`);
+    text('reach', run.descent ? `KSLV released the CanSat at its highest point. The breeze carries it ${whole(run.reach)} m from the launch site, over the shore and onto the water.` : '');
     if (taken === drawn && run === drawnRun) return;
     drawn = taken;
     drawnRun = run;
     track.set({
-      time: run.readings.map((_, i) => (i * DRIFT.every) / 2),
-      measured: run.readings.map((r, i) => (i < taken ? r.depth : null)), top: 28,
+      time: run.readings.map((_, i) => i * DRIFT.every * DRIFT.speed),
+      measured: run.readings.map((r, i) => (i < taken ? r.depth : null)), top: Math.ceil(Math.max(...run.readings.map((r) => r.depth)) * 1.3),
     });
+  };
+
+  const showCheck = (run: MissionRun) => {
+    const { level, depth, passed } = run.check;
+    const line = (name: string, { measured, official }: DataCheck) => `<tr><th scope="row">${name}</th><td>${measured.toFixed(2)}</td><td>${official.toFixed(2)}</td><td>${Math.abs(Number(measured.toFixed(2)) - Number(official.toFixed(2))).toFixed(2)}</td></tr>`;
+    put('[data-verdict]', passed
+      ? message('good', 'Mission successful', `The CanSat landed gently, sent all ${run.readings.length} readings, and they agree with the official values.`)
+      : message('warn', 'The data does not agree', 'The CanSat landed and sent its readings, but they are too far from the official values.'));
+    put('[data-check-table]', line('Water level', level) + line('Water depth', depth));
+    put('[data-check-note]', `The level may be ${level.limit} m apart and the depth ${depth.limit} m. In a real mission, the dam's own gauge and bed survey give the official values. Here both are simulated. The CanSat finds the water level from the air pressure, compared with the launch pad's.`);
   };
 
   const showSilt = (survey: Survey, s: DamSettings) => {
@@ -262,7 +277,9 @@ export function createDamPanel(section: HTMLElement, dam: DamConfig, events: Dam
     get('[data-results]').hidden = !results;
     for (const el of all('[data-phase]')) el.hidden = !el.dataset.phase!.split(' ').includes(phase);
     get<HTMLButtonElement>('[data-do="land"]').disabled = !run.descent;
-    put('[data-blocked]', run.descent || phase !== 'ready' ? '' : message('bad', 'This design never releases the Picosat', 'KSLV does not leave the pad, so there is nothing to land. Fix the design, or look at the surveys from other missions.'));
+    put('[data-blocked]', run.descent || phase !== 'ready' ? '' : (run.ashore
+      ? message('bad', 'The CanSat comes down on the shore', `The breeze carries it only ${whole(run.reach)} m, and the water starts ${LAUNCH_SITE.shore} m from the pad. Fly higher, or look at the boat's survey.`)
+      : message('bad', 'This design never releases the CanSat', 'KSLV does not leave the pad, so there is nothing to land. Fix the design, or look at the boat\'s survey.')));
     for (const el of all<HTMLInputElement>('[data-dam]')) {
       const id = el.dataset.dam as SliderId, shown = SLIDERS[id].format(s[id]);
       el.value = String(s[id]);
@@ -273,6 +290,7 @@ export function createDamPanel(section: HTMLElement, dam: DamConfig, events: Dam
     get<HTMLInputElement>('[data-silted]').checked = s.silted;
     for (const el of all('[data-tab]')) el.setAttribute('aria-pressed', String(el.dataset.tab === s.tab));
     for (const el of all('[data-view-of]')) el.hidden = el.dataset.viewOf !== s.tab;
+    if (phase === 'surveyed') showCheck(run);
     if (results) ({ silt: showSilt, capacity: showCapacity, depth: showDepth })[s.tab](survey, s);
     if (phase !== shownPhase) {
       const lost = document.activeElement === document.body || section.contains(document.activeElement);

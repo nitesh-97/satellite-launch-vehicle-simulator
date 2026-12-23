@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BASELINE } from '../../src/config/vehicle';
 import {
   GRAVITY, atmosphere, centreOfPressure, descentSpeed, finMass, massProperties, parachuteDiameter,
-  parachuteDragArea, rateStability, simulateFlight, simulateMotor, simulatePicosat, stabilityMargin,
+  parachuteDragArea, rateStability, simulateFlight, simulateMotor, simulateCanSat, stabilityMargin,
 } from '../../src/sim';
 import { design, near } from './helpers';
 
@@ -29,21 +29,21 @@ describe('reference design: mass and stability', () => {
   const loaded = massProperties(BASELINE, motor.propellantMass);
   it.each([
     ['mass without propellant', dry.mass, 14],
-    ['CG without propellant', dry.cg, 1.17],
-    ['liftoff mass', loaded.mass, 16.52],
-    ['loaded CG', loaded.cg, 1.24],
-    ['fin set mass', finMass(BASELINE), 1.1],
-    ['loaded margin', flight.padStability, 1.62],
+    ['CG without propellant', dry.cg, 1.204],
+    ['liftoff mass', loaded.mass, 16.62],
+    ['loaded CG', loaded.cg, 1.262],
+    ['fin set mass', finMass(BASELINE), 1.19],
+    ['loaded margin', flight.padStability, 1.605],
   ])('%s', (_, actual, expected) => near(actual, expected));
 });
 
 describe('reference design: flight', () => {
   it.each([
     ['liftoff acceleration', flight.liftoffAcceleration / GRAVITY, 9.9],
-    ['rail exit speed', flight.railExitSpeed, 22.1],
+    ['rail exit speed', flight.railExitSpeed, 19.2],
     ['maximum speed', flight.maxSpeed, 178],
     ['maximum Mach', flight.maxMach, 0.52],
-    ['apogee', flight.apogee, 1233],
+    ['apogee', flight.apogee, 1225],
     ['time to apogee', flight.events.apogee!, 15.7],
     ['landing speed', flight.landingSpeed, 6.5],
     ['flight time', flight.duration, 93],
@@ -66,14 +66,14 @@ describe('reference design: recovery', () => {
   it.each([
     ['drogue', 14, 22, 0.63],
     ['main', 14, 6.5, 2.12],
-    ['Picosat', 1, 5, 0.74],
+    ['CanSat', 1, 5, 0.74],
   ])('%s diameter', (_, mass, speed, expected) => near(parachuteDiameter(mass, speed, 1.5), expected));
 
-  it('lands the Picosat at 5 m/s', () => {
-    const descent = simulatePicosat(BASELINE, flight.apogee);
+  it('lands the CanSat at 5 m/s', () => {
+    const descent = simulateCanSat(BASELINE, flight.apogee);
     near(descent.landingSpeed, 5);
     expect(descent.samples.at(-1)!.altitude).toBe(0);
-    expect(simulatePicosat(BASELINE, 0).duration).toBe(0);
+    expect(simulateCanSat(BASELINE, 0).duration).toBe(0);
   });
 });
 

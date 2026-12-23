@@ -14,8 +14,9 @@ describe('rocket', () => {
     const rocket = new Rocket(BASELINE);
     const body = boxOf(rocket, 'Body').getSize(new THREE.Vector3());
     expect(body.x).toBeCloseTo(0.15, 4);
+    expect(boxOf(rocket, 'Body forward').min.y).toBeCloseTo(boxOf(rocket, 'Body').max.y, 6); // no gap where it opens
     expect(boxOf(rocket, 'Nose').max.y).toBeCloseTo(1.9, 4);
-    expect(boxOf(rocket, 'Fin 1').max.x).toBeCloseTo(0.075 + 0.18, 4);
+    expect(boxOf(rocket, 'Fin 1').max.x).toBeCloseTo(0.075 + 0.195, 4);
     expect(rocket.group.children.filter((c) => /^Fin \d/.test(c.name))).toHaveLength(3);
   });
 
@@ -55,6 +56,11 @@ describe('rocket', () => {
       }
     }
   });
+});
+
+it('counts the rail only until the upper lug runs off its top', () => {
+  const top = PAD.slab.height + PAD.truss.height, lug = boxOf(new Rocket(BASELINE), 'Lug 2').getCenter(new THREE.Vector3());
+  expect(PAD.aft + lug.y + BASELINE.railTravel).toBeCloseTo(top, 6);
 });
 
 describe('ground', () => {

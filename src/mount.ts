@@ -1,5 +1,5 @@
 import './ui/style.css';
-import { ORDER, STEPS, partsOf, type PartId } from './assembly';
+import { SEQUENCE, STEPS, isPart, partsOf, type PartId } from './assembly';
 import { assess, type Assessment } from './assess';
 import { HIRAKUD } from './config/dam';
 import { PAD } from './config/vehicle';
@@ -11,7 +11,7 @@ import { LabelLayer, type Label } from './scene/labels';
 import { DamScene, type DamCamera } from './scene/dam';
 import type { CameraName } from './scene/launch';
 import { Viewer, type Quality, type ViewName } from './scene/viewer';
-import { runSurvey, simulatePicosat, simulateStaticTest, type Survey } from './sim';
+import { canSatReach, runSurvey, simulateCanSat, simulateStaticTest, type Survey } from './sim';
 import { sizeMotor } from './sizing';
 import { Sound } from './sound';
 import { TestRun } from './testRun';
@@ -43,7 +43,7 @@ export interface VSLVInstance {
 const URL_KEY = 'vslv';
 /** Short names, so labels fit beside the parts on a phone. */
 const PART_LABELS: Record<PartId, string> = {
-  airframe: 'Body tube', motor: 'Motor', fins: 'Fins', recovery: 'Recovery', avionics: 'Avionics', payload: 'Picosat', nose: 'Nose cone',
+  airframe: 'Body tube', motor: 'Motor', fins: 'Fins', avionics: 'Avionics', main: 'Main parachute', drogue: 'Drogue', payload: 'CanSat', nose: 'Nose cone',
 };
 
 /** What a screen reader says about the 3D view. */
@@ -51,7 +51,7 @@ const SCENES: Record<StageName, string> = {
   capacity: 'KSLV sounding rocket on its launch rail beside a steel truss.',
   design: 'KSLV on its launch rail, cut open to show its parts.',
   assembly: 'Rocket parts around a stand, ready to be put together.',
-  test: 'Rocket motor on a horizontal test stand.',
+  test: 'Rocket motor on a horizontal test stand, away from the launch pad.',
   launch: 'KSLV on its launch rail, then in flight.',
   dam: 'Hirakud Dam in Odisha, India, and its reservoir on the Mahanadi.',
 };
@@ -125,8 +125,11 @@ function mountOnce(element: HTMLElement, options: VSLVOptions, restart: (state: 
   // Launch stage
   let launch = new LaunchRun(result.flight, result.motor.burnTime);
   // Dam stage. Its scene and survey are made on the first visit.
-  const newMission = () => new MissionRun(HIRAKUD,
-    result.flight.events.apogee === null ? null : simulatePicosat(toVehicle(design), result.flight.apogee));
+  const newMission = () => {
+    const { flight } = result;
+    const descent = flight.events.apogee === null ? null : simulateCanSat(toVehicle(design), flight.apogee);
+    return new MissionRun(HIRAKUD, descent, descent ? canSatReach(flight, descent.duration) : 0);
+  };
   let mission = newMission();
   let damScene: DamScene | null = null;
   let survey: Survey | null = null;
@@ -174,7 +177,7 @@ function mountOnce(element: HTMLElement, options: VSLVOptions, restart: (state: 
   };
 
   const render = () => {
-    showPanel({ design, result, stage, view, camera: viewer.launch.camera, damCamera, picosat: mission.phase !== 'combined' && mission.phase !== 'combining' && !!mission.descent });
+    showPanel({ design, result, stage, view, camera: viewer.launch.camera, damCamera, cansat: mission.phase !== 'combined' && mission.phase !== 'combining' && !!mission.descent });
     if (stage === 'assembly') showAssembly({ parts: partsOf(toVehicle(design), result.motor), fitted, selected, auto, note });
     if (stage === 'test') testPanel.show(run, result);
     if (stage === 'launch') launchPanel.show(launch, result, toVehicle(design), design.target);
@@ -224,14 +227,14 @@ function mountOnce(element: HTMLElement, options: VSLVOptions, restart: (state: 
   const homeView = (): ViewName => {
     if (stage === 'design') return 'cutaway';
     if (stage === 'test') return 'test';
-    if (stage === 'assembly') return fitted === STEPS ? 'rocket' : fitted === ORDER.length ? 'mount' : 'assembly';
+    if (stage === 'assembly') return fitted === STEPS ? 'rocket' : SEQUENCE[fitted] === 'rail' ? 'mount' : 'assembly';
     return 'site';
   };
   const makeDam = () => new DamScene(HIRAKUD, viewer.launch.shape, quality === 'high', viewer.scene);
   // The dam is a second scene. Building it while the visitor reads the launch page avoids a wait later.
   let ahead = 0;
   const prepareDam = () => {
-    if (damScene || launch.phase !== 'ready') return;
+    if (damScene || (launch.phase !== 'checks' && launch.phase !== 'armed')) return;
     damScene = makeDam();
     viewer.prepare(damScene.scene);
   };
@@ -247,8 +250,8 @@ function mountOnce(element: HTMLElement, options: VSLVOptions, restart: (state: 
     viewer.leaveWorld();
     viewer.endFlight();
     if (mission.phase !== 'ready' && mission.phase !== 'combined') mission = newMission(); // leaving stops the landing
-    if (launch.phase !== 'ready') launch = new LaunchRun(result.flight, result.motor.burnTime);
-    viewer.testStand.group.visible = stage === 'test';
+    if (launch.phase !== 'checks') launch = new LaunchRun(result.flight, result.motor.burnTime);
+    viewer.setTestSite(stage === 'test');
     viewer.testStand.setThrust(0);
     viewer.testStand.clear();
     if (stage !== 'test' && run.phase !== 'done') run = newRun(); // leaving stops a countdown
@@ -283,9 +286,10 @@ function mountOnce(element: HTMLElement, options: VSLVOptions, restart: (state: 
     fitted++;
     sound.click();
     const parts = partsOf(toVehicle(design), result.motor);
-    const done = ORDER[fitted - 1];
-    selected = done ?? 'rail';
-    note = done ? `${parts[done].name} fitted.` : 'KSLV is on the rail and ready.';
+    const done = SEQUENCE[fitted - 1];
+    selected = done;
+    note = isPart(done) ? `${parts[done].name} fitted.`
+      : done === 'release' ? 'Both openings work. The motor can go in.' : 'KSLV is on the rail. The igniter comes later, on the pad.';
     assembler.setFitted(fitted);
     const next = homeView();
     if (next === view) render();
@@ -297,7 +301,8 @@ function mountOnce(element: HTMLElement, options: VSLVOptions, restart: (state: 
     onSelect(part) { selected = part; render(); },
     onTooEarly(part) {
       const parts = partsOf(toVehicle(design), result.motor);
-      note = `Fit the ${parts[ORDER[fitted]].name.toLowerCase()} before the ${parts[part].name.toLowerCase()}.`;
+      const next = SEQUENCE[fitted], late = parts[part].name.toLowerCase();
+      note = isPart(next) ? `Fit the ${parts[next].name.toLowerCase()} before the ${late}.` : `Test the parachute release before fitting the ${late}.`;
       render();
     },
     onAutoChange(running) { auto = running; if (stage === 'assembly') render(); },
@@ -351,7 +356,10 @@ function mountOnce(element: HTMLElement, options: VSLVOptions, restart: (state: 
     onFix: fix,
   });
   const launchPanel = createLaunchPanel(panel.querySelector('section[data-for="launch"]')!, {
+    onCheck(index, on) { launch.check(index, on); render(); },
+    onArm() { launch.arm(); render(); },
     onStart() { viewer.launch.reset(); launch.start(); render(); },
+    onAgain() { viewer.launch.reset(); launch.again(); render(); },
     onHold() { launch.hold(); render(); },
     onSpeed(speed) { launch.setSpeed(speed); render(); },
     onSkip() { launch.skip(); viewer.launch.reset(); render(); },
@@ -359,7 +367,7 @@ function mountOnce(element: HTMLElement, options: VSLVOptions, restart: (state: 
     onFix: fix,
   });
   const damPanel = createDamPanel(panel.querySelector('section[data-for="dam"]')!, HIRAKUD, {
-    onStart() { mission.start(); setDamCamera('picosat', true); },
+    onStart() { mission.start(); setDamCamera('cansat', true); },
     onCombine() { mission.combine(); setDamCamera('above', true); },
     onAgain() { mission = newMission(); settings = startSettings; setDamCamera('dam', true); },
     onSettings(change) {

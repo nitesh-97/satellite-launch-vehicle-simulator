@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BASELINE, nozzleFor, type VehicleConfig } from '../src/config/vehicle';
+import { BASELINE, CASING, nozzleFor, type VehicleConfig } from '../src/config/vehicle';
 import { NOSE_SHAPES, RANGES } from '../src/design';
 import { noseGeometry, ogiveRadius } from '../src/scene/nose';
 import { casingOf, nozzleContour, nozzleParts } from '../src/scene/nozzle';
@@ -74,6 +74,24 @@ describe('nozzle', () => {
     const mass = volume(nozzle) * 1800 + volume(ring) * 7850;
     expect(mass).toBeGreaterThan(0.45);
     expect(mass).toBeLessThan(0.7);
+  });
+
+  it('has an aluminium casing and bulkhead that weigh what the flight assumes', () => {
+    const rocket = new Rocket(BASELINE);
+    rocket.setCutaway(true);
+    const { inner, wall } = casingOf(BASELINE.motor), size = (name: string) => {
+      const [mesh] = rocket.meshesOf('motor').filter((m) => m.name === name) as THREE.Mesh[];
+      mesh.geometry.computeBoundingBox();
+      return mesh.geometry.boundingBox!.getSize(new THREE.Vector3()).y;
+    };
+    const tube = Math.PI * ((inner + wall) ** 2 - inner ** 2), rings = Math.PI * (0.072 ** 2 - (inner + wall) ** 2) * 2 * CASING.ring;
+    const metal = 2700 * (tube * size('Casing') + Math.PI * inner ** 2 * size('Bulkhead') + rings);
+    const liner = 1400 * Math.PI * (inner ** 2 - (BASELINE.motor.grain.outer / 2) ** 2) * size('Casing liner');
+    const { mass } = BASELINE.components.casing;
+    expect(metal + liner).toBeGreaterThan(mass * 0.8); // seals and fasteners make up the rest
+    expect(metal + liner).toBeLessThan(mass);
+    // The cold wall is stronger than the limit used, with 6061-T6 yielding at 240 MPa.
+    expect((240e6 * wall) / inner).toBeGreaterThan(BASELINE.motor.burstPressure);
   });
 });
 

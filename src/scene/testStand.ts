@@ -5,7 +5,7 @@ import { Plume } from './plume';
 import { turned } from './turned';
 import { CHAMBER_AFT, casingOf, nozzleContour, nozzleParts, nozzleScrews } from './nozzle';
 
-/** Ground position of the test stand, metres. */
+/** Where the test stand is drawn, metres. The launch pad and rocket are hidden while it shows. */
 export const TEST_SITE = new THREE.Vector3(2.4, 0, -2.2);
 const AXIS = 0.66; // height of the motor's centre line
 const FRONT = -0.42; // front of the motor, along X
@@ -19,6 +19,7 @@ export class TestStand {
   private readonly materials = {
     concrete: new THREE.MeshStandardMaterial({ color: 0xdcdcd6, roughness: 0.92 }),
     frame: new THREE.MeshStandardMaterial({ color: 0x3d6b45, roughness: 0.55, metalness: 0.2 }),
+    alloy: new THREE.MeshStandardMaterial({ color: 0xd6dadd, roughness: 0.34, metalness: 0.6 }),
     steel: new THREE.MeshStandardMaterial({ color: 0xb4babd, roughness: 0.36, metalness: 0.65 }),
     nozzle: new THREE.MeshStandardMaterial({ color: 0x4a3a36, roughness: 0.45, metalness: 0.7, side: THREE.DoubleSide }),
     sensor: new THREE.MeshStandardMaterial({ color: 0xd8a93a, roughness: 0.4, metalness: 0.6 }),
@@ -64,12 +65,12 @@ export class TestStand {
     const radius = casing.inner + casing.wall;
     const length = grain.count * grain.length + CHAMBER_AFT + 0.026;
     this.motor.position.set(FRONT + length, AXIS, 0);
-    // An open steel tube with a closed front.
+    // An open aluminium tube with a closed front.
     this.mesh(turned([
       [[casing.inner, 0], [radius, 0]], [[radius, 0], [radius, length]], [[radius, length], [0, length]],
       [[0, length], [0, length - 0.02]], [[0, length - 0.02], [casing.inner, length - 0.02]], [[casing.inner, length - 0.02], [casing.inner, 0]],
-    ]), m.steel, this.motor);
-    this.mesh(new THREE.CylinderGeometry(radius + 0.006, radius + 0.006, 0.024, 48).translate(0, length - 0.012, 0), m.steel, this.motor);
+    ]), m.alloy, this.motor);
+    this.mesh(new THREE.CylinderGeometry(radius + 0.006, radius + 0.006, 0.024, 48).translate(0, length - 0.012, 0), m.alloy, this.motor);
     const { nozzle, seals, ring } = nozzleParts(config);
     for (const seal of seals) seal.dispose(); // hidden inside the casing
     this.mesh(nozzle, m.nozzle, this.motor);

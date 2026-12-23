@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { DamConfig } from '../config/dam';
+import { LAUNCH_SITE } from '../config/site';
+import { BASELINE, PAD, canSatSize } from '../config/vehicle';
 import type { MissionRun } from '../missionRun';
 import { GRID, lakeAt, originalBedAt, reachAt, surveyedSilt, surveyZones, type Priority, type Survey } from '../sim';
 import { HORIZON, SUN, seeded } from './environment';
@@ -8,7 +10,7 @@ import type { Label } from './labels';
 import { Parachute, type ParachuteShape } from './parachute';
 import type { Viewer } from './viewer';
 
-export type DamCamera = 'dam' | 'picosat' | 'above';
+export type DamCamera = 'dam' | 'cansat' | 'above';
 /** What the bed's colours show. */
 export type DamLook = 'natural' | 'silt' | 'depth';
 
@@ -47,7 +49,7 @@ export interface DamState {
 }
 
 /**
- * Two places in one scene: the dam site at real size, where the Picosat lands, and a map of the whole
+ * Two places in one scene: the dam site at real size, where the CanSat lands, and a map of the whole
  * 55 km reservoir with its heights stretched. World x is along the dam and −z is upstream in both.
  */
 export class DamScene {
@@ -95,7 +97,7 @@ export class DamScene {
     river.name = 'River';
     const water = this.makeWater(xs, us, this.waterMaterial(), (x, u) => [x, 0, -u]);
     water.position.y = dam.surveyLevel - DATUM;
-    this.site.add(this.makeLand('Dam site', xs, us, (x, u) => siteLand(u, x) - DATUM, 1, 1), water, river, this.makeTrees(high ? 1400 : 450), this.makeDam());
+    this.site.add(this.makeLand('Dam site', xs, us, (x, u) => siteLand(u, x) - DATUM, 1, 1), water, river, this.makeTrees(high ? 1400 : 450), this.makeDam(), this.makePad());
 
     const fine = high ? GRID.cell / 2 : GRID.cell; // half cells give a smoother shoreline
     const mapXs = axis(cellAt(GRID.x), cellAt(GRID.x + GRID.columns * GRID.cell) - GRID.cell, fine, 9);
@@ -106,7 +108,7 @@ export class DamScene {
     wall.position.copy(this.onMap(0, 0, (dam.top + 150) / 2 + 1.5));
     this.map.add(this.bed, this.water, wall);
 
-    this.chute = new Parachute('Picosat parachute', 0x3f86e8, shape);
+    this.chute = new Parachute('CanSat parachute', 0x3f86e8, shape);
     this.chute.setDiameter(0.74);
     this.makeSatellite();
     this.beam = this.makeBeam();
@@ -183,9 +185,10 @@ export class DamScene {
     const { run, survey } = state;
     if (!state.data) {
       if (this.satellite.visible) {
-        add('sat', run.taken ? `Picosat, ${run.readings[run.taken - 1].depth.toFixed(1)} m deep here` : 'Picosat', this.satellite.position.clone(), 'right');
+        add('sat', run.taken ? `CanSat, ${run.readings[run.taken - 1].depth.toFixed(1)} m deep here` : 'CanSat', this.satellite.position.clone(), 'right');
       }
       if (this.camera === 'dam') add('name', this.dam.name, new THREE.Vector3(SPILLWAYS[0].from, this.dam.top - DATUM, 0), 'left');
+      add('pad', 'Launch site', padPlace().setY(padPlace().y + PAD.truss.height), 'right');
       return list;
     }
     if (run.phase !== 'combined') return list;
@@ -538,17 +541,28 @@ export class DamScene {
     return trees;
   }
 
+  /** The launch pad, so both stages show the same place. */
+  private makePad() {
+    const { slab, truss } = PAD;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(slab.width, 3, slab.depth).translate(slab.x, slab.height - 1.5, 0), new THREE.MeshStandardMaterial({ color: 0xdcdcd6, roughness: 0.92 }));
+    pad.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, truss.height, 0.3).translate(truss.x, slab.height + truss.height / 2, 0), new THREE.MeshStandardMaterial({ color: 0xd5d8da, roughness: 0.42, metalness: 0.55 })));
+    pad.name = 'Launch pad';
+    pad.position.copy(padPlace());
+    return pad;
+  }
+
   private makeSatellite() {
+    const { diameter: d, height: h } = canSatSize(BASELINE.components.payload.mass);
     const solar = new THREE.MeshStandardMaterial({ color: 0x1d3a78, roughness: 0.3, metalness: 0.3 });
     const collar = new THREE.MeshStandardMaterial({ color: 0xff6a13, roughness: 0.6 });
     const metal = new THREE.MeshStandardMaterial({ color: 0xd8dcdc, roughness: 0.35, metalness: 0.6 });
     this.satellite.add(
-      new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.1).translate(0, 0.05, 0), solar),
-      new THREE.Mesh(new THREE.BoxGeometry(0.106, 0.012, 0.106).translate(0, 0.118, 0), metal),
-      new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.05, 12, 28).rotateX(Math.PI / 2), collar),
-      new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.22, 6).translate(0.035, 0.23, 0.035), metal),
+      new THREE.Mesh(new THREE.CylinderGeometry(d / 2, d / 2, h, 32).translate(0, 0.05, 0), solar),
+      new THREE.Mesh(new THREE.CylinderGeometry(d / 2 + 0.0025, d / 2 + 0.0025, 0.01, 32).translate(0, 0.05 + h / 2, 0), metal),
+      new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.045, 12, 28).rotateX(Math.PI / 2), collar),
+      new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.22, 6).translate(0.028, 0.05 + h / 2 + 0.11, 0.028), metal),
     );
-    this.satellite.name = 'Picosat';
+    this.satellite.name = 'CanSat';
     this.satellite.visible = false;
   }
 
@@ -617,7 +631,7 @@ export class DamScene {
   private place(goal: NonNullable<DamScene['goal']>, run: MissionRun, aspect: number) {
     const { position, target } = goal;
     const narrow = Math.max(1, 1.25 / aspect);
-    if (this.camera === 'picosat') {
+    if (this.camera === 'cansat') {
       const near = run.phase === 'descending' || run.phase === 'ready';
       target.copy(this.satellite.position).y += near ? 0.45 : -5;
       position.set(near ? 1.9 : 13, near ? 0.75 : 17, near ? 3 : 21).multiplyScalar(near ? Math.min(narrow, 1.3) : narrow * 0.95).add(target);
@@ -650,7 +664,7 @@ export class DamScene {
       goal.jump = false;
       const target = viewer.target.clone().lerp(goal.target, k);
       camera.position.lerp(goal.position, k);
-      if (this.camera === 'picosat' && run.phase === 'descending') {
+      if (this.camera === 'cansat' && run.phase === 'descending') {
         // Fall together, or easing would trail behind.
         const off = camera.position.clone().sub(target);
         target.y = goal.target.y;
@@ -659,7 +673,7 @@ export class DamScene {
       viewer.aim(target);
       camera.up.copy(UP);
       camera.lookAt(target);
-    } else if (this.camera === 'picosat') {
+    } else if (this.camera === 'cansat') {
       viewer.steer(0);
       viewer.orbit(this.satellite.position, dt);
     } else {
@@ -736,6 +750,12 @@ function siteLand(u: number, x: number) {
     }
   }
   return land;
+}
+
+/** The launch pad on the dam site. */
+function padPlace() {
+  const { u, x } = LAUNCH_SITE;
+  return new THREE.Vector3(x, siteLand(u, x) - DATUM, -u);
 }
 
 /** Height on the map. Hills are flattened, or they would hide the reservoir. */

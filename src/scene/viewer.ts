@@ -212,6 +212,12 @@ export class Viewer {
     };
   }
 
+  /** Shows the motor test site, which is a separate place from the launch pad. */
+  setTestSite(on: boolean) {
+    this.testStand.group.visible = on;
+    this.pad.group.visible = this.rocket.group.visible = !on;
+  }
+
   /** Hands the camera to a flight. `onTakeover` runs when the visitor drags, zooms or uses the keys. */
   beginFlight(onTakeover: () => void) {
     this.pilot = onTakeover;

@@ -1,7 +1,9 @@
 import type { VehicleConfig } from './config/vehicle';
 import { finMass, type MotorResult } from './sim';
 
-export type PartId = 'airframe' | 'motor' | 'fins' | 'recovery' | 'avionics' | 'payload' | 'nose';
+export type PartId = 'airframe' | 'motor' | 'fins' | 'avionics' | 'main' | 'drogue' | 'payload' | 'nose';
+/** Everything done in this stage: fitting a part, the parachute release test, and lifting onto the rail. */
+export type Step = PartId | 'release' | 'rail';
 
 export interface Part {
   id: PartId;
@@ -12,19 +14,25 @@ export interface Part {
   cg: number;
 }
 
-/** Order in which parts are fitted. The body tube starts on the stand. */
-export const ORDER: PartId[] = ['motor', 'fins', 'recovery', 'avionics', 'payload', 'nose'];
-/** Every part, then lifting the rocket onto its rail. */
-export const STEPS = ORDER.length + 1;
+/**
+ * Order of work. The body tube starts on the stand. The parachute release is tested before
+ * there is any propellant in the rocket, and the loaded motor goes in last.
+ */
+export const SEQUENCE: Step[] = ['fins', 'avionics', 'main', 'drogue', 'payload', 'nose', 'release', 'motor', 'rail'];
+export const STEPS = SEQUENCE.length;
+export const isPart = (step: Step): step is PartId => step !== 'release' && step !== 'rail';
+/** The parts alone, in the order they are fitted. */
+export const ORDER: PartId[] = SEQUENCE.filter(isPart);
 
 const TEXT: Record<PartId, [name: string, purpose: string]> = {
-  airframe: ['Body tube', 'Holds every part in line and carries the thrust. It starts on the stand.'],
-  motor: ['Motor', 'Steel casing with three KNSB propellant grains, a bulkhead and a graphite nozzle. It gives all the thrust.'],
+  airframe: ['Body tube', 'Holds every part in line and carries the thrust. It opens at the middle band to let out the main parachute.'],
+  motor: ['Motor', 'Aluminium casing with three KNSB propellant grains, a bulkhead and a graphite nozzle. It goes in last, and its igniter waits until KSLV is on the pad.'],
   fins: ['Fin set', 'Three fins move the centre of pressure behind the centre of gravity, so KSLV flies straight.'],
-  recovery: ['Recovery bay', 'Two actuators release the drogue at apogee, then the main parachute at 200 m. The shock cord keeps the rocket together.'],
-  avionics: ['Avionics and telemetry', 'The flight computer reads the accelerometer, gyroscope, barometer and GPS, and radios the data to the ground.'],
-  payload: ['Picosat', 'The payload. It separates at apogee and surveys the reservoir with sonar.'],
-  nose: ['Nose cone', 'Cuts drag and shields the Picosat on the way up.'],
+  main: ['Main parachute', 'Packed behind the avionics. At 200 m, the body opens at its middle band and lets it out. A shock cord keeps the two halves together.'],
+  drogue: ['Drogue parachute', 'Packed under the nose cone. It comes out at apogee and keeps the fall steady until the main parachute opens.'],
+  avionics: ['Avionics and telemetry', 'Sits between the two parachutes and releases both. The flight computer reads the accelerometer, gyroscope, barometer and GPS, and radios the data to the ground.'],
+  payload: ['CanSat', 'The payload: sensors, radio and sonar in a can. It separates at apogee.'],
+  nose: ['Nose cone', 'Cuts drag and shields the CanSat on the way up.'],
 };
 
 /** Name, purpose, mass and balance of each part in this design. */
@@ -35,8 +43,9 @@ export function partsOf(config: VehicleConfig, motor: MotorResult): Record<PartI
     airframe: [c.airframe],
     motor: [c.casing, c.nozzle, { mass: motor.propellantMass, cg: aft - (grain.count * grain.length) / 2 }],
     fins: [{ mass: finMass(config), cg: fins.cg }],
-    recovery: [c.recovery],
     avionics: [c.avionics],
+    main: [c.main],
+    drogue: [c.drogue],
     payload: [c.payload],
     nose: [c.nose],
   };
@@ -52,7 +61,7 @@ export function balance(items: { mass: number; cg: number }[]) {
   return { mass, cg: items.reduce((sum, i) => sum + i.mass * i.cg, 0) / mass };
 }
 
-/** The body tube plus the first `fitted` parts. */
+/** The body tube plus the parts from the first `fitted` steps. */
 export function fittedParts(parts: Record<PartId, Part>, fitted: number) {
-  return [parts.airframe, ...ORDER.slice(0, fitted).map((id) => parts[id])];
+  return [parts.airframe, ...SEQUENCE.slice(0, fitted).filter(isPart).map((id) => parts[id])];
 }

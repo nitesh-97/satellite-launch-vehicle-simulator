@@ -1,7 +1,10 @@
+import { GRAVITY } from './atmosphere';
 import type { FlightPhase, FlightResult } from './flight';
 
-/** Light breeze that carries everything under a parachute, m/s. It does not change the descent speed. */
-export const BREEZE = 0.5;
+/** Light breeze toward the reservoir, m/s. It carries everything under a parachute, without changing the descent speed. */
+export const BREEZE = 2;
+/** Something floating low in the water drifts at about 3% of the wind speed. */
+export const LEEWAY = 0.03;
 /** Sideways speed of a rocket that tumbles, m/s. For display only. */
 const VEER = 1.5;
 
@@ -29,6 +32,9 @@ export function flightAt({ samples }: FlightResult, time: number): FlightState {
   return { altitude: mix('altitude'), speed: mix('speed'), acceleration: mix('acceleration'), thrust: mix('thrust'), phase: a.phase };
 }
 
+/** What an accelerometer on board reads, in g. It also feels its support: 1 g at rest, nothing in free fall. */
+export const accelerometer = (acceleration: number) => acceleration / GRAVITY + 1;
+
 /** Distance over the ground from the pad, metres. */
 export function driftAt({ events, problems, duration }: FlightResult, time: number) {
   const t = Math.min(time, duration);
@@ -36,6 +42,9 @@ export function driftAt({ events, problems, duration }: FlightResult, time: numb
   const tumbling = problems.includes('unstable') && events.railExit !== null ? Math.max(0, t - events.railExit) : 0;
   return under * BREEZE + tumbling * VEER;
 }
+
+/** Distance from the pad to where the CanSat lands, metres. */
+export const canSatReach = (flight: FlightResult, fallTime: number) => driftAt(flight, flight.events.apogee ?? 0) + fallTime * BREEZE;
 
 /** Received radio power, dBm: a 100 mW transmitter at 868 MHz in clear air. */
 export function signalAt(distance: number) {

@@ -1,4 +1,8 @@
 /** Shape of the launch site. Pure functions, shared by the terrain, grass and camera. */
+import { LAUNCH_SITE } from '../config/site';
+
+/** Height of the reservoir's surface below the pad. The shore is downwind, toward +z. */
+export const LAKE = -LAUNCH_SITE.above;
 
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -20,14 +24,22 @@ export function noise(x: number, z: number) {
   return top * (1 - v) + bottom * v;
 }
 
-/** Ground height in metres. Flat around the pad, rising to hills. */
+/** Ground height in metres. Flat around the pad, rising to hills, and falling gently to the reservoir. */
 export function heightAt(x: number, z: number) {
   const d = Math.hypot(x, z);
   const hills = smooth(28, 170, d);
   const rolling = noise(x * 0.012 + 7.3, z * 0.012 + 2.1) * 34 + noise(x * 0.03, z * 0.03) * 7;
   const bumps = (noise(x * 0.22, z * 0.22) - 0.5) * 0.5 * smooth(5, 16, d);
-  return rolling * hills + bumps;
+  // Open ground downwind, where KSLV lands, and a low shore.
+  const open = smooth(-10, 30, z) * (1 - smooth(35, 120, Math.abs(x)));
+  const inland = (1 - open) * (1 - smooth(60, LAUNCH_SITE.shore - 20, z));
+  // Half of this drop is reached at the shore.
+  const fall = 2 * LAKE * smooth(30, 2 * LAUNCH_SITE.shore - 30, z);
+  return rolling * hills * inland + bumps + fall;
 }
+
+/** What something lands on: the ground, or the reservoir. */
+export const surfaceAt = (x: number, z: number) => Math.max(LAKE, heightAt(x, z));
 
 /** Middle of the dirt path at this distance from the pad: its x for a given z. */
 export const pathAt = (z: number) => Math.sin(z * 0.07) * 5 + z * 0.12;

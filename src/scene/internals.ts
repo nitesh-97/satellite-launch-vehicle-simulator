@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BASELINE, type VehicleConfig } from '../config/vehicle';
+import { BASELINE, CASING, JOINT, canSatSize, type VehicleConfig } from '../config/vehicle';
 import { casingOf, nozzleContour, nozzleScrews } from './nozzle';
 import { CUT } from './turned';
 
@@ -14,8 +14,11 @@ export const CUT_PLANES = [
   new THREE.Plane(new THREE.Vector3(-Math.sin(rad(CUT.to)), 0, Math.cos(rad(CUT.to))), 0),
 ];
 
-/** Stations of the bays, metres from the nose tip. */
-const BAY = { payload: 0.5, avionics: 0.72, recovery: 0.95 };
+/**
+ * Stations of the bays, metres from the nose tip. The avionics sit between the parachutes:
+ * the drogue leaves through the nose, and the main where the body opens at `JOINT`.
+ */
+const BAY = { payload: 0.565, drogue: 0.7, avionics: 0.87, main: 1.16 };
 
 export type PartLabel = { id: string; text: string; position: THREE.Vector3 };
 
@@ -26,6 +29,8 @@ export class Internals {
 
   private readonly materials = {
     steel: new THREE.MeshStandardMaterial({ color: 0xaeb4b8, roughness: 0.4, metalness: 0.6 }),
+    alloy: new THREE.MeshStandardMaterial({ color: 0xd6dadd, roughness: 0.34, metalness: 0.6 }),
+    liner: new THREE.MeshStandardMaterial({ color: 0x7a5a3c, roughness: 0.9 }),
     propellant: new THREE.MeshStandardMaterial({ color: 0xd9b27c, roughness: 0.85 }),
     main: new THREE.MeshStandardMaterial({ color: 0xe8541e, roughness: 0.9 }),
     drogue: new THREE.MeshStandardMaterial({ color: 0xf5c518, roughness: 0.9 }),
@@ -50,35 +55,37 @@ export class Internals {
     const { grain, aft } = motor;
     const y = (station: number) => length - station;
 
-    // Motor: three separate grains in a steel casing, with a bulkhead in front.
+    // Motor: three separate grains in an aluminium casing with an insulating liner, and a bulkhead in front.
     const stack = grain.count * grain.length;
     const { inner, wall } = casingOf(motor);
     const front = aft - stack - 0.02;
     const back = length;
-    this.add('Casing', sectorTube(inner, inner + wall, back - front), m.steel, y(back));
-    this.add('Bulkhead', new THREE.CylinderGeometry(inner, inner, 0.018, 48), m.steel, y(front - 0.004));
+    this.add('Casing', sectorTube(inner, inner + wall, back - front), m.alloy, y(back));
+    this.add('Casing liner', sectorTube(grain.outer / 2, inner, stack), m.liner, y(aft));
+    this.add('Bulkhead', new THREE.CylinderGeometry(inner, inner, CASING.bulkhead, 48), m.alloy, y(front - 0.004));
     for (let i = 0; i < grain.count; i++) {
       this.add(`Grain ${i + 1}`, sectorTube(grain.core / 2, grain.outer / 2, grain.length - 0.007),
         m.propellant, y(aft - i * grain.length) + 0.0035);
     }
     for (const at of [front + 0.03, back - 0.06]) {
-      this.add('Centring ring', sectorTube(inner + wall, config.diameter / 2 - 0.003, 0.008), m.steel, y(at));
+      this.add('Centring ring', sectorTube(inner + wall, config.diameter / 2 - 0.003, CASING.ring), m.alloy, y(at));
     }
     for (const screw of nozzleScrews(config, (a) => a < CUT.from || a > CUT.to)) this.add('Nozzle screw', screw, m.steel, 0);
 
-    // Recovery: packed size follows the parachute's canopy area.
+    // Recovery: packed size follows the main parachute's canopy area.
     const pack = (config.recovery.mainDiameter / BASELINE.recovery.mainDiameter) ** (2 / 3);
-    const bay = y(BAY.recovery);
-    this.add('Main parachute', new THREE.CapsuleGeometry(0.044 * pack, 0.042 * pack, 6, 18), m.main, bay - 0.04);
-    this.add('Drogue parachute', new THREE.CapsuleGeometry(0.03, 0.03, 6, 18), m.drogue, bay + 0.09);
-    this.add('Shock cord', shockCord(bay - 0.12, bay + 0.14), m.cord, 0);
-    for (const a of [35, 85]) {
-      const actuator = this.add('Actuator', new THREE.CylinderGeometry(0.008, 0.008, 0.045, 12), m.steel, bay + 0.125);
-      actuator.position.x = Math.cos(rad(a)) * 0.05;
-      actuator.position.z = Math.sin(rad(a)) * 0.05;
+    this.add('Main parachute', new THREE.CapsuleGeometry(0.05 * pack, 0.012 * pack, 6, 18), m.main, y(BAY.main));
+    this.add('Main shock cord', shockCord(y(JOINT) - 0.01, y(BAY.avionics + 0.075)), m.cord, 0);
+    this.add('Drogue parachute', new THREE.CapsuleGeometry(0.03, 0.03, 6, 18), m.drogue, y(BAY.drogue));
+    this.add('Drogue shock cord', shockCord(y(BAY.avionics - 0.075), y(BAY.drogue - 0.04)), m.cord, 0);
+    for (const [name, station] of [['Drogue actuator', 0.768], ['Main actuator', 1.06]] as const) {
+      const actuator = this.add(name, new THREE.CylinderGeometry(0.008, 0.008, 0.045, 12), m.steel, y(station));
+      actuator.position.x = Math.cos(rad(35)) * 0.05;
+      actuator.position.z = Math.sin(rad(35)) * 0.05;
     }
 
-    // Avionics: a sled facing the opening.
+    // Avionics: a sled facing the opening, closed in by a plate at each end.
+    for (const at of [-0.07, 0.07]) this.add('Avionics plate', sectorTube(0.004, config.diameter / 2 - 0.003, 0.005), m.alloy, y(BAY.avionics + at));
     const sled = new THREE.Group();
     sled.name = 'Avionics';
     sled.position.y = y(BAY.avionics);
@@ -97,21 +104,21 @@ export class Internals {
     fit('Battery', m.battery, 0.07, 0.032, 0.018, -0.008, -0.032, 0.011);
     fit('Telemetry radio', m.steel, 0.02, 0.03, 0.007, 0.039, -0.012, 0.005);
 
-    // Picosat: a 50 mm square unit whose height follows its mass.
-    const height = THREE.MathUtils.clamp(0.075 * config.components.payload.mass, 0.045, 0.16);
-    const sat = this.add('Picosat', new THREE.BoxGeometry(0.05, height, 0.05), m.solar, y(BAY.payload));
+    const { diameter, height } = canSatSize(config.components.payload.mass);
+    const sat = this.add('CanSat', new THREE.CylinderGeometry(diameter / 2, diameter / 2, height, 32), m.solar, y(BAY.payload));
     sat.rotation.y = Math.PI / 2 - rad(60);
     for (const end of [-1, 1]) {
-      const frame = this.add('Picosat frame', new THREE.BoxGeometry(0.054, 0.006, 0.054), m.gold, y(BAY.payload) + (end * height) / 2);
-      frame.rotation.y = sat.rotation.y;
+      const lid = this.add('CanSat lid', new THREE.CylinderGeometry(diameter / 2 + 0.001, diameter / 2 + 0.001, 0.005, 32), m.gold, y(BAY.payload) + (end * (height - 0.005)) / 2);
+      lid.rotation.y = sat.rotation.y;
     }
 
     const label = (id: string, text: string, station: number, radius: number) => this.labels.push({
       id, text, position: CUT_FACING.clone().multiplyScalar(radius).setY(y(station)),
     });
-    label('payload', 'Picosat', BAY.payload, 0.025);
+    label('payload', 'CanSat', BAY.payload, 0.04);
+    label('drogue', 'Drogue parachute', BAY.drogue, 0.03);
     label('avionics', 'Avionics and sensors', BAY.avionics, 0.01);
-    label('recovery', 'Parachutes', BAY.recovery, 0.04);
+    label('main', 'Main parachute', BAY.main, 0.05);
     label('propellant', 'Propellant', aft - stack / 2, grain.core / 2);
     label('nozzle', 'Nozzle', length - nozzleContour(config).throatAt, config.nozzle.throat / 2);
   }

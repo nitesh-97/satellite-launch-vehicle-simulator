@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { VehicleConfig } from '../config/vehicle';
+import { CASING, type VehicleConfig } from '../config/vehicle';
 import { turned, type Point } from './turned';
 
 /**
@@ -27,8 +27,8 @@ export const NOZZLE = {
 export const CHAMBER_AFT = 0.084;
 const rad = THREE.MathUtils.degToRad;
 
-/** Inner radius of the steel casing and its wall, metres. */
-export const casingOf = ({ grain }: VehicleConfig['motor']) => ({ inner: grain.outer / 2 + 0.001, wall: 0.004 });
+/** Inner radius of the aluminium casing and its wall, metres. */
+export const casingOf = ({ grain }: VehicleConfig['motor']) => ({ inner: grain.outer / 2 + 0.001, wall: CASING.wall });
 
 /** The gas side of the nozzle, from inlet to exit. Heights are from the casing's aft end. */
 export function nozzleContour({ motor, nozzle }: Pick<VehicleConfig, 'motor' | 'nozzle'>) {

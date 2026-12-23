@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { assess } from '../src/assess';
-import { BASELINE } from '../src/config/vehicle';
+import { BASELINE, canSatSize } from '../src/config/vehicle';
 import { DEFAULT_DESIGN, NOSE_SHAPES, RANGES, decodeDesign, encodeDesign, toVehicle, type Design, type SliderKey } from '../src/design';
+import { ogiveRadius } from '../src/scene/nose';
 import { Rocket } from '../src/scene/rocket';
 import { sizeMotor } from '../src/sizing';
 
@@ -54,7 +55,25 @@ describe('every control', () => {
     const box = (name: string) => new THREE.Box3().setFromObject(rocket.group.getObjectByName(name)!, true);
     expect(box('Main parachute').min.y).toBeGreaterThan(box('Bulkhead').max.y);
     expect(box('Drogue parachute').min.y).toBeGreaterThan(box('Main parachute').max.y);
-    expect(box('Main parachute').max.x).toBeLessThan(0.074);
+    expect(box('Main parachute').max.x).toBeLessThan(0.069); // inside the coupler
+    // Nothing stands between a parachute and the opening it leaves by.
+    expect(box('Avionics').min.y).toBeGreaterThan(box('Main parachute').max.y);
+    expect(box('Avionics').max.y).toBeLessThan(box('Drogue parachute').min.y);
+    expect(box('CanSat').min.y).toBeGreaterThan(box('Drogue parachute').max.y);
+  });
+
+  it('keeps the CanSat the size and density of a real can, and a fit for its mass', () => {
+    for (const payload of [RANGES.payload.min, 0.5, RANGES.payload.max]) for (const nose of NOSE_SHAPES) {
+      const { diameter: width, height } = canSatSize(payload);
+      expect(payload).toBeLessThanOrEqual(1);
+      expect(payload / (Math.PI / 4 * width ** 2 * height)).toBeCloseTo(890, -1);
+      expect(width).toBeLessThan(0.146); // ESA's open class, up to 1 kg
+      const top = BASELINE.components.payload.cg - height / 2;
+      const { noseLength, diameter } = BASELINE;
+      const y = noseLength - top, r = diameter / 2;
+      const room = { ogive: ogiveRadius(r, noseLength)(y), cone: r * (1 - y / noseLength), ellipse: r * Math.sqrt(1 - (y / noseLength) ** 2) }[nose] * 0.96;
+      expect(width / 2 + 0.001, nose).toBeLessThan(room);
+    }
   });
 
   it('gives a finite, explained result at every pair of limits', () => {
@@ -95,7 +114,7 @@ describe('assessment', () => {
 
 describe('motor sizing', () => {
   it('reaches the target across the whole range, at a safe pressure', () => {
-    for (const payload of [0.5, 1, 2, 3]) for (const target of [500, 900, 1400, 2000]) {
+    for (const payload of [0.1, 0.4, 0.7, 1]) for (const target of [700, 1000, 1400, 2000]) {
       const result = assess(sizeMotor({ ...DEFAULT_DESIGN, payload, target }));
       expect(Math.abs(result.flight.apogee / target - 1), `${payload} kg to ${target} m`).toBeLessThan(0.03);
       expect(result.motor.casingSafetyFactor).toBeGreaterThan(2.5);
@@ -106,7 +125,7 @@ describe('motor sizing', () => {
 
 describe('shared links', () => {
   it('restores a design exactly', () => {
-    const design = { ...sizeMotor({ ...DEFAULT_DESIGN, payload: 2.3, target: 1750 }), nose: 'cone' as const, span: 0.215 };
+    const design = { ...sizeMotor({ ...DEFAULT_DESIGN, payload: 0.6, target: 1750 }), nose: 'cone' as const, span: 0.215 };
     expect(decodeDesign(encodeDesign(design))).toEqual(design);
     expect(decodeDesign(encodeDesign(DEFAULT_DESIGN))).toEqual(DEFAULT_DESIGN);
   });

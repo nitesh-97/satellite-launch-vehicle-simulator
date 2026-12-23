@@ -17,15 +17,15 @@ export function parachuteDiameter(mass: number, speed: number, dragCoefficient: 
   return Math.sqrt((4 * area) / Math.PI);
 }
 
-export interface PicosatDescent {
+export interface CanSatDescent {
   samples: { time: number; altitude: number; speed: number }[];
   /** Seconds after separation. */
   duration: number;
   landingSpeed: number;
 }
 
-/** The Picosat's own descent, from separation at rest to the reservoir surface. */
-export function simulatePicosat(config: VehicleConfig, separationAltitude: number, dt = 0.002): PicosatDescent {
+/** The CanSat's own descent, from separation at rest to the reservoir surface. */
+export function simulateCanSat(config: VehicleConfig, separationAltitude: number, dt = 0.002): CanSatDescent {
   const { mass } = config.components.payload;
   const area = parachuteDragArea(config.recovery.payloadDiameter, config.recovery.dragCoefficient);
   let time = 0, altitude = Math.max(0, separationAltitude), speed = 0;

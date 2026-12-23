@@ -69,15 +69,18 @@ export interface Sounding {
 }
 
 /** Repeatable random number from -1 to 1. */
-function jitter(seed: number) {
+export function jitter(seed: number) {
   let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1;
 }
 
+/** The bed in a year, with its small humps. */
+export const bedAt = (dam: DamConfig, year: number, u: number, x: number) => originalBedAt(u, x) + siltAt(dam, year, u, x) + humps(u, x);
+
 /** One simulated sonar reading at the survey's water level. */
 export function sound(dam: DamConfig, year: number, u: number, x: number, seed: number): Sounding {
-  const actual = dam.surveyLevel - originalBedAt(u, x) - siltAt(dam, year, u, x) - humps(u, x);
+  const actual = dam.surveyLevel - bedAt(dam, year, u, x);
   const echo = Math.max(0, (2 * (actual + SONAR_ERROR * jitter(seed))) / WATER_SOUND_SPEED);
   const depth = sonarDepth(echo);
   return { u, x, echo, depth, bed: dam.surveyLevel - depth };

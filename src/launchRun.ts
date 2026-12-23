@@ -1,18 +1,28 @@
 import type { Assessment } from './assess';
 import type { SliderKey } from './design';
-import { batteryAt, driftAt, flightAt, signalAt, type FlightResult } from './sim';
+import { LAUNCH_SITE } from './config/site';
+import { accelerometer, batteryAt, driftAt, flightAt, signalAt, type FlightResult } from './sim';
 
-export type LaunchPhase = 'ready' | 'countdown' | 'flying' | 'done';
-export type FlightStage = 'Ready' | 'Countdown' | 'Powered' | 'Coast' | 'Apogee' | 'Drogue' | 'Main' | 'Landed' | 'On the pad';
+export type LaunchPhase = 'checks' | 'armed' | 'countdown' | 'flying' | 'done';
+export type FlightStage = 'Safety checks' | 'Armed' | 'Countdown' | 'Powered' | 'Coast' | 'Apogee' | 'Drogue' | 'Main' | 'Landed' | 'On the pad';
+/** Done in this order. The igniter goes in only on the pad, once everything else is ready. */
+export const LAUNCH_CHECKS = [
+  'The sky is clear and the wind is light',
+  'GPS, radio and both parachute releases are ready',
+  'The igniter is fitted, with its leads disconnected',
+  'Everyone is at least 100 m away',
+];
+const IGNITER = 2;
 const COUNTDOWN = 5;
 /** Extra time after landing for the rocket to settle, seconds. */
 const SETTLE = 2.5;
 /** Seconds on battery before ignition. */
 const WARM_UP = 60;
 
-/** Countdown and flight playback. Time only moves through `tick`. */
+/** Safety checks, countdown and flight playback. Time only moves through `tick`. */
 export class LaunchRun {
-  phase: LaunchPhase = 'ready';
+  phase: LaunchPhase = 'checks';
+  readonly checked = LAUNCH_CHECKS.map(() => false);
   /** Seconds from ignition. */
   clock = -COUNTDOWN;
   speed: 1 | 4 = 1;
@@ -30,16 +40,37 @@ export class LaunchRun {
     return this.phase === 'flying' && this.flies && this.clock >= this.flight.events.apogee!;
   }
 
+  get ready() { return this.checked.every(Boolean); }
+  /** The igniter and its leads are in place, and have not burned yet. */
+  get igniter() { return this.checked[IGNITER] && this.clock < 0; }
+
+  /** Each check needs the ones before it. Undoing one undoes the ones after it. */
+  check(index: number, on: boolean) {
+    if (this.phase !== 'checks' || !this.checked.slice(0, index).every(Boolean)) return;
+    this.checked[index] = on;
+    if (!on) this.checked.fill(false, index);
+  }
+  /** Connects the igniter. */
+  arm() {
+    if (this.phase === 'checks' && this.ready) this.phase = 'armed';
+  }
   start() {
-    if (this.phase === 'countdown' || this.phase === 'flying') return;
+    if (this.phase !== 'armed') return;
     this.phase = 'countdown';
     this.clock = -COUNTDOWN;
     this.speed = 1;
   }
+  /** Stops the countdown and disconnects the igniter. */
   hold() {
-    if (this.phase !== 'countdown') return;
-    this.phase = 'ready';
+    if (this.phase === 'countdown' || this.phase === 'armed') this.again();
+  }
+  /** Back to the checks, on the pad. */
+  again() {
+    if (this.phase === 'flying') return;
+    this.phase = 'checks';
+    this.checked.fill(false);
     this.clock = -COUNTDOWN;
+    this.speed = 1;
   }
   /** Plays the flight again without the countdown. */
   replay() {
@@ -69,7 +100,8 @@ export class LaunchRun {
     const distance = driftAt(flight, time);
     const { apogee } = flight.events;
     let stage: FlightStage;
-    if (phase === 'ready') stage = 'Ready';
+    if (phase === 'checks') stage = 'Safety checks';
+    else if (phase === 'armed') stage = 'Armed';
     else if (phase === 'countdown') stage = 'Countdown';
     else if (!this.flies) stage = 'On the pad';
     else if (time >= flight.duration) stage = 'Landed';
@@ -79,7 +111,7 @@ export class LaunchRun {
     return {
       stage, altitude, distance,
       speed: moving ? speed : 0,
-      acceleration: moving ? acceleration : 0,
+      accelerometer: accelerometer(moving ? acceleration : 0),
       battery: batteryAt(WARM_UP + time),
       signal: signalAt(Math.hypot(altitude, distance)),
     };
@@ -146,6 +178,13 @@ export function outcomes({ flight, motor, messages }: Assessment): Outcome[] {
       fix: ['span', 'Make the fins larger'],
     });
   }
+  if (driftAt(flight, flight.duration) > LAUNCH_SITE.shore) {
+    list.push({
+      id: 'splash', rating: 'warn', title: 'KSLV came down in the reservoir',
+      text: `It drifted more than the ${LAUNCH_SITE.shore} m to the shore, so its electronics got wet. A smaller main parachute shortens the drift.`,
+      fix: ['parachute', 'Change the main parachute'],
+    });
+  }
   const target = messages.find((m) => m.id === 'apogee');
   if (target) list.push({ id: 'target', rating: 'warn', title: target.title, text: target.text, fix: ['grain', 'Change the grain'] });
   const mach = messages.find((m) => m.id === 'mach');
@@ -153,7 +192,7 @@ export function outcomes({ flight, motor, messages }: Assessment): Outcome[] {
   if (!list.length) {
     list.push({
       id: 'normal', rating: 'good', title: 'A good flight',
-      text: `KSLV reached ${metres(flight.apogee)}, released the Picosat, and landed gently at ${flight.landingSpeed.toFixed(1)} m/s.`,
+      text: `KSLV reached ${metres(flight.apogee)}, released the CanSat, and landed gently at ${flight.landingSpeed.toFixed(1)} m/s.`,
     });
   }
   return list;

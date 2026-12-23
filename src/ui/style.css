@@ -87,7 +87,7 @@
 .vslv-stages { display: grid; grid-template-columns: repeat(6, minmax(44px, auto)); border-bottom: 1px solid var(--line); }
 .vslv .vslv-stages button { min-height: 48px; padding: 0 2px; font-size: 13.5px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted); outline-offset: -3px; }
 .vslv .vslv-stages [aria-current] { border-bottom-color: var(--good); color: var(--text); font-weight: 600; }
-.vslv-scroll { display: grid; gap: 18px; align-content: start; padding: 18px; scroll-padding-top: 215px; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: rgb(255 255 255 / 0.3) transparent; }
+.vslv-scroll { scrollbar-gutter: stable; display: grid; gap: 18px; align-content: start; padding: 18px; scroll-padding-top: 215px; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: rgb(255 255 255 / 0.3) transparent; }
 .vslv-scroll section { display: grid; gap: 14px; }
 .vslv h2 { font-size: 17px; font-weight: 600; line-height: 1.3; }
 .vslv-hint { color: var(--muted); font-size: 13px; }

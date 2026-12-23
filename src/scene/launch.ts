@@ -1,19 +1,36 @@
 import * as THREE from 'three';
-import { PAD, type VehicleConfig } from '../config/vehicle';
+import { JOINT, PAD, canSatSize, type VehicleConfig } from '../config/vehicle';
 import type { LaunchRun } from '../launchRun';
-import { driftAt, flightAt, massProperties, simulatePicosat, type FlightResult, type PicosatDescent } from '../sim';
-import { heightAt, pathAt } from './ground';
+import { BREEZE, driftAt, flightAt, massProperties, simulateCanSat, type FlightResult, type CanSatDescent } from '../sim';
+import { pathAt, surfaceAt } from './ground';
 import type { Label } from './labels';
 import { Parachute, disposeShape, simpleParachute, withPile, type ParachuteShape } from './parachute';
 import { Flame, Smoke, spread } from './plume';
 import { nozzleContour } from './nozzle';
-import type { Rocket } from './rocket';
+import { COUPLER, type Piece, type Rocket } from './rocket';
 import type { Viewer } from './viewer';
 
 export type CameraName = 'ground' | 'chase' | 'onboard' | 'free';
 
 const UP = new THREE.Vector3(0, 1, 0);
-const HARNESS = 1.1; // body tube to the point where the lines meet, metres
+const HARNESS = 1.1; // body tube to the drogue, metres
+const MAIN_HARNESS = 1.5; // motor section to the main parachute
+/** How the parts hang once separated. Directions run from a part's aft end to its front. */
+const FORWARD_HANG = new THREE.Vector3(0.37, -0.86, 0.37).normalize();
+/** From the front of the forward section to the base of the nose, before and after the main parachute opens. */
+const NOSE_HANG = [new THREE.Vector3(0.29, 0.2, 0.29), new THREE.Vector3(0.21, -0.12, 0.21)];
+
+/** Where a part is and which way it points, by its aft end. */
+interface Pose { at: THREE.Vector3; turn: THREE.Quaternion }
+const blend = (a: Pose, b: Pose, t: number): Pose => ({ at: a.at.clone().lerp(b.at, t), turn: a.turn.clone().slerp(b.turn, t) });
+/** A part lying on the ground, with a radius at each end. */
+function lying(x: number, z: number, dx: number, dz: number, length: number, aft: number, front: number): Pose {
+  const k = length / Math.hypot(dx, dz);
+  const at = new THREE.Vector3(x, surfaceAt(x, z) + aft, z);
+  const end = new THREE.Vector3(x + dx * k, 0, z + dz * k);
+  end.y = surfaceAt(end.x, end.z) + front;
+  return { at, turn: new THREE.Quaternion().setFromUnitVectors(UP, end.sub(at).normalize()) };
+}
 const STANDING = new THREE.Quaternion();
 /** Where the ground camera stands. Beside the path, looking along it. */
 const GROUND_CAMERA = new THREE.Vector3(7.5, 1.9, 9);
@@ -25,8 +42,8 @@ const smooth = (from: number, to: number, value: number) => {
 
 /** Turns something level to lie on the ground around a point, averaged over `reach` metres. */
 function groundTilt(x: number, z: number, reach: number) {
-  const across = (heightAt(x + reach / 2, z) - heightAt(x - reach / 2, z)) / reach;
-  const along = (heightAt(x, z + reach / 2) - heightAt(x, z - reach / 2)) / reach;
+  const across = (surfaceAt(x + reach / 2, z) - surfaceAt(x - reach / 2, z)) / reach;
+  const along = (surfaceAt(x, z + reach / 2) - surfaceAt(x, z - reach / 2)) / reach;
   return new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(-across, 1, -along).normalize());
 }
 
@@ -41,13 +58,14 @@ export class LaunchScene {
   shape: ParachuteShape = simpleParachute();
   private readonly drogue = new Parachute('Drogue', 0xf5c518, this.shape);
   private readonly main = new Parachute('Main', 0xe8541e, this.shape);
-  private readonly satChute = new Parachute('Picosat parachute', 0x3f86e8, this.shape);
+  private readonly satChute = new Parachute('CanSat parachute', 0x3f86e8, this.shape);
   private readonly satellite = new THREE.Group();
   private readonly cordMaterial = new THREE.MeshStandardMaterial({ color: 0xf0efe6, roughness: 0.9 });
   private readonly solar = new THREE.MeshStandardMaterial({ color: 0x1d3a78, roughness: 0.3, metalness: 0.3 });
   private readonly cords: THREE.Mesh[];
+  private readonly igniter = new THREE.Group();
   private flight!: FlightResult;
-  private descent: PicosatDescent | null = null;
+  private descent: CanSatDescent | null = null;
   private burnTime = 0;
   private averageThrust = 0;
   private tube = 0;
@@ -65,13 +83,14 @@ export class LaunchScene {
     this.smoke = new Smoke({ puffs, life: 9, from: 0.35, to: 3, density: 0.7 });
     this.flame.mesh.rotation.z = -Math.PI / 2; // toward the ground
     this.tail.add(this.flame.mesh);
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.075, 0.05), this.solar);
+    const box = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 32), this.solar);
     box.castShadow = true;
     this.satellite.add(box);
     this.satellite.visible = false;
     const cord = new THREE.CylinderGeometry(0.006, 0.006, 1, 6).translate(0, 0.5, 0);
-    this.cords = [0, 1, 2].map(() => new THREE.Mesh(cord, this.cordMaterial));
-    this.root.add(this.tail, this.smoke.points, this.drogue.group, this.main.group, this.satChute.group, this.satellite, ...this.cords);
+    this.cords = [0, 1, 2, 3].map(() => new THREE.Mesh(cord, this.cordMaterial));
+    this.makeIgniter();
+    this.root.add(this.igniter, this.tail, this.smoke.points, this.drogue.group, this.main.group, this.satChute.group, this.satellite, ...this.cords);
     scene.add(this.root);
   }
 
@@ -90,10 +109,12 @@ export class LaunchScene {
     this.averageThrust = motor.averageThrust;
     this.tube = config.length - config.noseLength;
     this.balance = config.length - massProperties(config, motor.propellantMass / 2).cg;
-    this.descent = flight.events.apogee === null ? null : simulatePicosat(config, flight.apogee);
+    this.descent = flight.events.apogee === null ? null : simulateCanSat(config, flight.apogee);
     this.drogue.setDiameter(config.recovery.drogueDiameter);
     this.main.setDiameter(config.recovery.mainDiameter);
     this.satChute.setDiameter(config.recovery.payloadDiameter);
+    const { diameter, height } = canSatSize(config.components.payload.mass);
+    this.satellite.children[0].scale.set(diameter, height, diameter);
     this.root.visible = true;
     this.flame.mesh.position.y = nozzleContour(config).exitAt;
     this.reset();
@@ -112,7 +133,7 @@ export class LaunchScene {
     this.active = false;
     this.reset();
     this.root.visible = false;
-    this.rocket.setOffset('nose', new THREE.Vector3());
+    for (const piece of ['nose', 'forward'] as const) this.rocket.setPose(piece, null);
     this.rocket.group.position.set(0, PAD.aft, 0);
     this.rocket.group.quaternion.identity();
   }
@@ -120,6 +141,7 @@ export class LaunchScene {
   update(run: LaunchRun, viewer: Viewer, dt: number) {
     const time = Math.max(0, run.clock);
     this.pose(time);
+    this.igniter.visible = run.igniter;
     this.exhaust(run, dt);
     this.smoke.update(dt, viewer.drawingHeight);
     this.flame.update(dt, viewer.stillness.matches);
@@ -129,6 +151,7 @@ export class LaunchScene {
   labels(run: LaunchRun): Label[] {
     if (!this.active || this.camera === 'onboard' || !run.flies) return [];
     const list: Label[] = [];
+    if (run.igniter) list.push({ id: 'igniter', text: 'Igniter leads', side: 'right', position: new THREE.Vector3(0.16, 0.2, 0.2) });
     const add = (id: string, text: string, object: THREE.Object3D, lift: number, side: Label['side']) => {
       if (object.visible) list.push({ id, text, side, position: object.position.clone().setY(object.position.y + lift) });
     };
@@ -137,7 +160,7 @@ export class LaunchScene {
       add('main', 'Main parachute', this.main.group, this.main.height * 0.85, 'right');
       add('drogue', 'Drogue', this.drogue.group, this.drogue.height * 0.85, 'left');
       const near = this.satellite.position.distanceTo(this.rocket.group.position) < 45;
-      if (near) add('picosat', 'Picosat', this.satellite, 0, 'left');
+      if (near) add('cansat', 'CanSat', this.satellite, 0, 'left');
     }
     return list;
   }
@@ -149,8 +172,23 @@ export class LaunchScene {
     disposeShape(this.shape);
     this.cords[0].geometry.dispose();
     (this.satellite.children[0] as THREE.Mesh).geometry.dispose();
+    this.igniter.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
     this.cordMaterial.dispose();
     this.solar.dispose();
+  }
+
+  /** Two leads from inside the nozzle to a connection box on the slab. */
+  private makeIgniter() {
+    const lead = new THREE.MeshStandardMaterial({ color: 0xd63a2a, roughness: 0.6 });
+    for (const side of [-0.006, 0.006]) {
+      const path = new THREE.CatmullRomCurve3([[side, PAD.aft + 0.12, 0], [side, PAD.aft - 0.08, 0], [0.12 + side, 0.24, 0.14], [0.3, 0.13, 0.36 + side], [0.46, 0.15, 0.5 + side]]
+        .map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+      this.igniter.add(new THREE.Mesh(new THREE.TubeGeometry(path, 40, 0.0035, 6), lead));
+    }
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.09).translate(0.5, PAD.slab.height + 0.04, 0.52), new THREE.MeshStandardMaterial({ color: 0xf5c518, roughness: 0.5 }));
+    box.castShadow = true;
+    this.igniter.add(box);
+    this.igniter.visible = false;
   }
 
   /** Point on or above the dirt path, `distance` metres from the pad. */
@@ -158,7 +196,7 @@ export class LaunchScene {
     const x = pathAt(distance) + side;
     // Altitude counts from the pad, so ease onto the local ground on the way down.
     const down = distance > 0 ? 1 - THREE.MathUtils.clamp(altitude / Math.max(this.flight.apogee, 1), 0, 1) : 0;
-    return new THREE.Vector3(x, altitude + PAD.aft * (1 - down) + heightAt(x, distance) * down, distance);
+    return new THREE.Vector3(x, altitude + PAD.aft * (1 - down) + surfaceAt(x, distance) * down, distance);
   }
 
   /** How far a tumbling rocket has turned over, radians. */
@@ -172,7 +210,7 @@ export class LaunchScene {
     return loose * Math.sin(t * 5) * Math.exp(-t * 0.5);
   }
 
-  /** Places the rocket, its nose, the parachutes and the Picosat. */
+  /** Places the rocket, its nose, the parachutes and the CanSat. */
   private pose(time: number) {
     const { flight, rocket: { group } } = this;
     const { apogee, main, landing } = flight.events;
@@ -183,7 +221,9 @@ export class LaunchScene {
     const since = apogee === null ? -1 : time - apogee;
     const separated = since > 0;
     const out = smooth(0, 0.9, since);
-    this.rocket.setOffset('nose', new THREE.Vector3(0.36 * out, -0.15 * out + 0.5 * Math.sin(Math.PI * out), 0.2 * out));
+    const joint = this.config.length - JOINT;
+    /** 1 once the body has opened at its middle band and the main parachute is out. */
+    const apart = main === null ? 0 : smooth(0, 0.9, time - main);
     const turn = (pivot: number) => {
       // Keep the pivot still while the rocket turns about it.
       const arm = new THREE.Vector3(0, pivot, 0);
@@ -195,34 +235,62 @@ export class LaunchScene {
       const swing = 0.07 * Math.exp(-Math.max(0, since - 4) * 0.02) * smooth(0, 1.5, since);
       group.quaternion.multiply(new THREE.Quaternion().setFromEuler(
         new THREE.Euler(Math.sin(since * 1.7) * swing, 0, Math.cos(since * 1.3) * swing)));
-      turn(THREE.MathUtils.lerp(this.balance, this.tube, smooth(0, 1.2, since)));
+      const hung = THREE.MathUtils.lerp(this.balance, this.tube, smooth(0, 1.2, since));
+      turn(THREE.MathUtils.lerp(hung, joint, apart));
     }
 
-    // After touchdown the body falls over along the path and rests on two fins.
+    // After touchdown the motor section falls over along the path and rests on two fins.
     const settled = landing === null ? 0 : smooth(0, 1.1, time - landing);
     const down = landing === null ? 0 : smooth(0.2, 2.2, time - landing);
     if (settled > 0) {
       const spanned = this.config.diameter / 2 + this.config.fins.span;
       const rest = spanned / 2; // the lower two of three fins point 60 degrees below level
-      const nose = Math.asin((rest - this.config.diameter / 2) / this.tube);
+      const nose = Math.asin((rest - this.config.diameter / 2) / joint);
       const along = new THREE.Vector3(0, -Math.sin(nose), Math.cos(nose));
       const over = new THREE.Vector3(0, Math.cos(nose), Math.sin(nose));
-      const lying = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(over, along, over.clone().cross(along)));
+      const flat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(over, along, over.clone().cross(along)));
       const { x, z } = group.position;
-      const middle = z + this.tube / 2;
-      const tilt = groundTilt(x, middle, this.tube);
-      group.quaternion.slerp(lying.premultiply(tilt), settled);
+      const middle = z + joint / 2;
+      const tilt = groundTilt(x, middle, joint);
+      group.quaternion.slerp(flat.premultiply(tilt), settled);
       // Height of that sloping plane under the tail, plus the fins it rests on.
-      const uphill = (heightAt(x, z + this.tube) - heightAt(x, z)) / 2;
-      group.position.y += (heightAt(x, middle) - uphill - heightAt(x, z) + rest + 0.02) * settled;
-      this.rocket.setOffset('nose', new THREE.Vector3(
-        THREE.MathUtils.lerp(0.36, -0.03, settled), THREE.MathUtils.lerp(-0.15, -0.3, settled), THREE.MathUtils.lerp(0.2, -0.55, settled)));
+      const uphill = (surfaceAt(x, z + joint) - surfaceAt(x, z)) / 2;
+      group.position.y += (surfaceAt(x, middle) - uphill - surfaceAt(x, z) + rest + 0.02) * settled;
     }
 
     // Parachutes stay upright above the point where their lines meet.
     group.updateMatrixWorld(true);
-    const top = new THREE.Vector3(0, this.tube, 0).applyMatrix4(group.matrixWorld);
-    const meet = top.clone().addScaledVector(UP, HARNESS * smooth(0, 0.6, since));
+    const local = (y: number) => new THREE.Vector3(0, y, 0).applyMatrix4(group.matrixWorld);
+    const sleeve = local(joint + COUPLER * apart);
+    const canopy = sleeve.clone().addScaledVector(UP, 0.3 + (MAIN_HARNESS - 0.3) * apart);
+
+    // The forward section hangs beside the motor section, between the two parachutes.
+    const r = this.config.diameter / 2, forwardLength = this.tube - joint;
+    let forward: Pose = { at: local(joint), turn: group.quaternion.clone() };
+    if (apart > 0) {
+      const hang: Pose = { at: canopy.clone().add(new THREE.Vector3(0.2, -0.8, 0.2)), turn: new THREE.Quaternion().setFromUnitVectors(UP, FORWARD_HANG) };
+      forward = blend(forward, hang, apart);
+      forward.at.y += 0.4 * Math.sin(Math.PI * apart);
+    }
+    const { x: tailX, z: tailZ } = group.position;
+    if (settled > 0) forward = blend(forward, lying(tailX + 0.7, tailZ + 0.7, 0.45, 0.9, forwardLength, r, r), settled);
+    const front = new THREE.Vector3(0, forwardLength, 0).applyQuaternion(forward.turn).add(forward.at);
+
+    // The nose turns over and hangs from the front of that section by its base.
+    let nose: Pose = { at: front.clone(), turn: forward.turn };
+    if (separated) {
+      const over = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI * 0.98);
+      nose = {
+        at: nose.at.lerp(front.clone().add(NOSE_HANG[0].clone().lerp(NOSE_HANG[1], apart)), out),
+        turn: group.quaternion.clone().slerp(over, smooth(0.25, 1.3, since)),
+      };
+      nose.at.y += 0.5 * Math.sin(Math.PI * out);
+    }
+    if (settled > 0) nose = blend(nose, lying(tailX - 0.55, tailZ + 0.95, -0.4, 0.9, this.config.noseLength, r, 0.008), settled);
+    this.put('forward', apart > 0 ? forward : null);
+    this.put('nose', separated ? nose : null);
+
+    const meet = front.clone().addScaledVector(UP, HARNESS * smooth(0, 0.6, since));
     const open = (from: number | null, takes: number) => {
       const t = from === null ? -1 : (time - from) / takes;
       return t <= 0 ? 0 : Math.min(1, t) + 0.12 * Math.sin(Math.min(1, t) * Math.PI) * (t > 0.5 ? 1 : 0);
@@ -230,16 +298,18 @@ export class LaunchScene {
     const mainOpen = open(main, 0.7);
     this.main.open(mainOpen);
     this.drogue.open(open(apogee, 0.5));
-    this.main.group.position.copy(meet);
-    this.drogue.group.position.copy(meet);
-    if (mainOpen > 0) this.drogue.group.position.y += (this.main.height + 0.5) * Math.min(1, mainOpen);
+    this.main.group.position.copy(canopy);
+    const aside = (this.config.recovery.mainDiameter / 2 + 0.65) * Math.SQRT1_2;
+    // The drogue ends up beside the main canopy, still holding the front of the forward section.
+    this.drogue.group.position.copy(meet).lerp(
+      canopy.clone().add(new THREE.Vector3(aside, this.main.height * 0.4, aside)), apart);
     const lean = Math.sin(time * 1.1) * 0.05;
     this.main.group.rotation.set(lean, 0, -lean);
     this.drogue.group.rotation.set(-lean, 0, lean);
     if (down > 0) {
       // The canopy drifts past the rocket and flattens on the ground.
       const end = this.over(driftAt(flight, time) + 3.4, 0, 0.6);
-      end.y = heightAt(end.x, end.z) + 0.04;
+      end.y = surfaceAt(end.x, end.z) + 0.04;
       this.main.group.position.lerp(end, down);
       const tilt = groundTilt(end.x, end.z, 1.6);
       this.main.collapse(down, tilt);
@@ -247,13 +317,13 @@ export class LaunchScene {
       this.drogue.collapse(down, tilt);
     }
 
-    const tip = new THREE.Vector3(...this.noseTip()).applyMatrix4(group.matrixWorld);
     const taut = separated && down < 0.25;
-    this.stretch(this.cords[0], top, meet, taut);
-    this.stretch(this.cords[1], tip, meet, taut);
-    this.stretch(this.cords[2], meet, this.drogue.group.position, taut && mainOpen > 0);
+    this.stretch(this.cords[0], front, this.drogue.group.position, taut);
+    this.stretch(this.cords[1], nose.at, front, taut);
+    this.stretch(this.cords[2], sleeve, canopy, taut && apart > 0);
+    this.stretch(this.cords[3], forward.at, canopy, taut && apart > 0);
 
-    // The Picosat floats down on its own, much more slowly.
+    // The CanSat floats down on its own, much more slowly.
     const { descent, satellite } = this;
     satellite.visible = this.satChute.group.visible = separated && !!descent;
     if (separated && descent) {
@@ -263,7 +333,7 @@ export class LaunchScene {
       const a = samples[i], b = samples[i + 1];
       const height = THREE.MathUtils.lerp(a.altitude, b.altitude, THREE.MathUtils.clamp((at - a.time) / (b.time - a.time), 0, 1));
       const start = driftAt(flight, apogee!);
-      satellite.position.copy(this.over(start + at * 0.5, height, -5 * smooth(0, 5, since)));
+      satellite.position.copy(this.over(start + at * BREEZE, height, -5 * smooth(0, 5, since)));
       satellite.position.y += this.tube * (1 - smooth(0, 3, since)) + 0.05;
       satellite.rotation.y = since * 0.4;
       this.satChute.open(open(apogee! + 0.4, 0.5));
@@ -275,9 +345,13 @@ export class LaunchScene {
     this.focus.y += (0.9 * smooth(0, 1.5, since) + 1.1 * Math.min(1, mainOpen)) * (1 - down * 0.8);
   }
 
-  private noseTip(): [number, number, number] {
-    const nose = this.rocket.offsetOf('nose');
-    return [nose.x, this.config.length + nose.y, nose.z];
+  /** Puts a separated section at a place in the world, or back in the rocket. */
+  private put(piece: Piece, pose: Pose | null) {
+    if (!pose) return this.rocket.setPose(piece, null);
+    const { group } = this.rocket;
+    const shift = group.worldToLocal(pose.at.clone());
+    shift.y -= this.rocket.baseOf(piece);
+    this.rocket.setPose(piece, { shift, turn: group.quaternion.clone().invert().multiply(pose.turn) });
   }
 
   private stretch(cord: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, shown: boolean) {
@@ -348,14 +422,15 @@ export class LaunchScene {
       camera.near = Math.max(0.05, distance * 0.08);
       camera.lookAt(focus);
     } else if (this.camera === 'chase') {
+      // Along the shore, with land on one side and the reservoir on the other.
       const back = (1 + 0.5 * under + 0.7 * canopy - 1.05 * down) * narrow;
-      camera.position.copy(focus).add(new THREE.Vector3(2.6, 1.1 + 0.5 * under + 1.2 * down, 4.6).multiplyScalar(back));
+      camera.position.copy(focus).add(new THREE.Vector3(5, 1.1 + 0.5 * under + 1.2 * down, -1.7).multiplyScalar(back));
       camera.near = 0.2;
       camera.lookAt(focus);
     } else if (this.camera === 'onboard') {
       // On the side of the body between two fins, looking back past them at the ground.
       const out = new THREE.Vector3(Math.cos(Math.PI / 3), 0, Math.sin(Math.PI / 3));
-      const local = out.clone().multiplyScalar(this.config.diameter / 2 + 0.1).setY(this.tube * 0.82);
+      const local = out.clone().multiplyScalar(this.config.diameter / 2 + 0.1).setY((this.config.length - JOINT) * 0.95);
       const look = out.clone().multiplyScalar(0.42).setY(-0.6);
       camera.position.copy(local).applyMatrix4(group.matrixWorld);
       camera.up.copy(out).applyQuaternion(group.quaternion);
