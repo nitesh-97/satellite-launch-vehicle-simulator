@@ -135,6 +135,7 @@ export class Environment {
     // Starts just inside the terrain's rim, so no gap shows.
     const mesh = new THREE.Mesh(new THREE.RingGeometry(RADIUS * 0.96, 40000, 96, 12).rotateX(-Math.PI / 2), material);
     mesh.name = 'Country';
+    drawUnder(mesh, -1);
     this.disposables.push(material);
     this.group.add(mesh);
     return mesh;
@@ -149,6 +150,7 @@ export class Environment {
     const from = LAUNCH_SITE.shore - 60;
     const lake = new THREE.Mesh(new THREE.PlaneGeometry(80000, 40000, 40, 40).rotateX(-Math.PI / 2).translate(0, LAKE, 20000 + from), material);
     lake.name = 'Reservoir';
+    drawUnder(lake, -2);
     this.group.add(lake);
   }
 
@@ -196,7 +198,7 @@ export class Environment {
                        mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y);
           }`)
         .replace('#include <map_fragment>', `
-          if (vHeight < ${(LAKE - 1).toFixed(1)}) discard; // hidden under the water
+          if (vHeight < ${LAKE.toFixed(2)}) discard; // under the water
           vec3 soil = vec3(0.30, 0.19, 0.11);
           #ifdef USE_MAP
             // Two scales hide the texture's repetition.
@@ -267,6 +269,15 @@ export class Environment {
       this.group.add(mesh);
     }
   }
+}
+
+/**
+ * Draws a flat surface before the terrain, which then always covers it. From high up, the depth buffer is too
+ * coarse to tell the two apart, and they would flicker along the shore.
+ */
+function drawUnder(mesh: THREE.Mesh, order: number) {
+  mesh.renderOrder = order;
+  (mesh.material as THREE.Material).depthWrite = false;
 }
 
 /** Repeatable random numbers from 0 to 1. */

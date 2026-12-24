@@ -1,3 +1,4 @@
+import { AUTHOR, legalHtml } from '../legal';
 import type { Assessment } from '../assess';
 import type { VehicleConfig } from '../config/vehicle';
 
@@ -16,8 +17,9 @@ export function showFallback(root: HTMLElement, base: string, { motor, flight }:
   root.innerHTML = `<div class="vslv-fallback">
     <img src="${base}preview.webp" width="1280" height="720" alt="KSLV, a black sounding rocket with green fins, on its launch rail beside a steel truss" />
     <div><h1>KSLV sounding rocket</h1>
-    <p>K is for Kalam: dedicated to Dr A. P. J. Abdul Kalam.</p>
+    <p>KSLV stands for Kalam Satellite Launch Vehicle. It is dedicated to Dr A. P. J. Abdul Kalam.</p>
       <p>The interactive simulator needs 3D graphics (WebGL 2), which this browser has turned off or does not support. A current version of Chrome, Edge, Firefox or Safari can run it.</p>
-      <dl>${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl></div>
+      <dl>${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
+      <details><summary>© ${AUTHOR}. Legal notice</summary>${legalHtml()}</details></div>
   </div>`;
 }

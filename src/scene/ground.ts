@@ -29,9 +29,10 @@ export function heightAt(x: number, z: number) {
   const d = Math.hypot(x, z);
   const hills = smooth(28, 170, d);
   const rolling = noise(x * 0.012 + 7.3, z * 0.012 + 2.1) * 34 + noise(x * 0.03, z * 0.03) * 7;
-  const bumps = (noise(x * 0.22, z * 0.22) - 0.5) * 0.5 * smooth(5, 16, d);
   // Open ground downwind, where KSLV lands, and a low shore.
   const open = smooth(-10, 30, z) * (1 - smooth(35, 120, Math.abs(x)));
+  // Small bumps, but not where KSLV lands: the drawn ground is too coarse there to follow them.
+  const bumps = (noise(x * 0.22, z * 0.22) - 0.5) * 0.5 * smooth(5, 16, d) * (1 - open * smooth(16, 40, d));
   const inland = (1 - open) * (1 - smooth(60, LAUNCH_SITE.shore - 20, z));
   // Half of this drop is reached at the shore.
   const fall = 2 * LAKE * smooth(30, 2 * LAUNCH_SITE.shore - 30, z);

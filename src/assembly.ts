@@ -29,7 +29,7 @@ const TEXT: Record<PartId, [name: string, purpose: string]> = {
   motor: ['Motor', 'Aluminium casing with three KNSB propellant grains, a bulkhead and a graphite nozzle. It goes in last, and its igniter waits until KSLV is on the pad.'],
   fins: ['Fin set', 'Three fins move the centre of pressure behind the centre of gravity, so KSLV flies straight.'],
   main: ['Main parachute', 'Packed behind the avionics. At 200 m, the body opens at its middle band and lets it out. A shock cord keeps the two halves together.'],
-  drogue: ['Drogue parachute', 'Packed under the nose cone. It comes out at apogee and keeps the fall steady until the main parachute opens.'],
+  drogue: ['Drogue parachute', 'Packed under the nose cone. It comes out at apogee for a quick, steady fall. The main parachute alone would drift KSLV into the reservoir.'],
   avionics: ['Avionics and telemetry', 'Sits between the two parachutes and releases both. The flight computer reads the accelerometer, gyroscope, barometer and GPS, and radios the data to the ground.'],
   payload: ['CanSat', 'The payload: sensors, radio and sonar in a can. It separates at apogee.'],
   nose: ['Nose cone', 'Cuts drag and shields the CanSat on the way up.'],

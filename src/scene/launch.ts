@@ -309,11 +309,13 @@ export class LaunchScene {
     if (down > 0) {
       // The canopy drifts past the rocket and flattens on the ground.
       const end = this.over(driftAt(flight, time) + 3.4, 0, 0.6);
-      end.y = surfaceAt(end.x, end.z) + 0.04;
+      end.y = surfaceAt(end.x, end.z);
       this.main.group.position.lerp(end, down);
       const tilt = groundTilt(end.x, end.z, 1.6);
       this.main.collapse(down, tilt);
-      this.drogue.group.position.lerp(end.clone().add(new THREE.Vector3(0.9, 0, 1.5)), down);
+      const beside = end.clone().add(new THREE.Vector3(0.9, 0, 1.5));
+      beside.y = surfaceAt(beside.x, beside.z);
+      this.drogue.group.position.lerp(beside, down);
       this.drogue.collapse(down, tilt);
     }
 

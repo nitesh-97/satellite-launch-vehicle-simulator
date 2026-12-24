@@ -1,3 +1,4 @@
+import { AUTHOR, ISSUES, legalHtml } from '../legal';
 import type { Assessment, MetricId, Rating } from '../assess';
 import { BASELINE, type NoseShape } from '../config/vehicle';
 import { NOSE_SHAPES, RANGES, type Design, type SliderKey } from '../design';
@@ -65,18 +66,33 @@ export interface PanelState {
   cansat: boolean;
 }
 
+const ABOUT = `<button type="button" data-action="about">© ${AUTHOR}. Legal notice</button>`;
+
 /** Fills the side panel and the view bar. Returns a function that shows a new state. */
 export function createPanel(panel: HTMLElement, canvasArea: HTMLElement, events: PanelEvents) {
   canvasArea.insertAdjacentHTML('beforeend', `
-    <header class="vslv-title"><h1>KSLV</h1><p>Single-stage solid sounding rocket</p><p class="vslv-tribute">K is for Kalam: dedicated to Dr A. P. J. Abdul Kalam</p></header>
+    <header class="vslv-title" tabindex="0"><h1>KSLV</h1><p>KSLV stands for Kalam Satellite Launch Vehicle</p><p>Single-stage solid sounding rocket</p></header>
     <div class="vslv-views" role="group" aria-label="Views">
       ${VIEWS.map(([id, label]) => `<button type="button" data-view="${id}" data-for="capacity design">${label}</button>`).join('')}
       <button type="button" data-action="recentre" data-for="assembly test">Recentre view</button>
       ${CAMERAS.map(([id, label]) => `<button type="button" data-camera="${id}" data-for="launch">${label}</button>`).join('')}
       ${DAM_CAMERAS.map(([id, label]) => `<button type="button" data-dam-camera="${id}" data-for="dam">${label}</button>`).join('')}
     </div>
-    <p class="vslv-notice" data-for="dam" hidden>Real dam figures, estimated bed, simulated readings. Not for judging the real dam.</p>
-    <p class="vslv-notice" data-for="capacity design assembly test launch">Educational simulation. Not for designing or operating real rocket motors.</p>`);
+    <p class="vslv-notice" data-for="dam" hidden>Real dam figures, estimated bed, simulated readings. Not for judging the real dam. ${ABOUT}</p>
+    <p class="vslv-notice" data-for="capacity design assembly test launch">Educational simulation. Not for designing or operating real rocket motors. ${ABOUT}</p>
+    <dialog class="vslv-about" aria-labelledby="vslv-about-title">
+      <h2 id="vslv-about-title">About KSLV and legal notice</h2>
+      <p>Created by ${AUTHOR}. Dedicated to Dr A. P. J. Abdul Kalam.</p>
+      ${legalHtml()}
+      <p><a href="${ISSUES}" target="_blank" rel="noopener">Report a problem on GitHub</a></p>
+      <button type="button" class="vslv-primary" data-action="close-about">Close</button>
+    </dialog>`);
+  const about = canvasArea.querySelector<HTMLDialogElement>('.vslv-about')!;
+  // A click on the dimmed area around the dialog closes it.
+  about.addEventListener('click', (e) => {
+    const { left, right, top, bottom } = about.getBoundingClientRect();
+    if (e.target === about && (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom)) about.close();
+  });
 
   panel.innerHTML = `
     <nav class="vslv-stages" aria-label="Stages">
@@ -159,6 +175,8 @@ export function createPanel(panel: HTMLElement, canvasArea: HTMLElement, events:
     if (dataset.action === 'size') events.onSizeMotor();
     if (dataset.action === 'reset') events.onReset();
     if (dataset.action === 'recentre') events.onRecentre();
+    if (dataset.action === 'about') { about.showModal(); about.scrollTop = 0; }
+    if (dataset.action === 'close-about') about.close();
   });
 
   return ({ design, result, stage, view, camera, damCamera, cansat }: PanelState) => {

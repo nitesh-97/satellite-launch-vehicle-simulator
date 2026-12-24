@@ -35,8 +35,11 @@
   padding: 9px 15px 10px;
   background: var(--float);
   border-radius: 6px;
-  pointer-events: none;
+  z-index: 1;
+  max-width: calc(100% - 140px); /* clear of the buttons on a phone */
 }
+.vslv-title p { display: none; }
+.vslv-title:is(:hover, :focus) p { display: block; }
 .vslv-credit { display: flex; align-items: center; min-height: 44px; color: var(--muted); }
 .vslv-title h1 { font-size: 24px; font-weight: 700; line-height: 1.1; }
 .vslv-title p { margin-top: 2px; color: var(--muted); }
@@ -55,7 +58,7 @@
 .vslv button:active { background: rgb(255 255 255 / 0.18); }
 .vslv .vslv-primary { border-color: var(--good); background: var(--good); color: #0c1a0c; font-weight: 600; }
 .vslv .vslv-primary:hover { background: #7aec7d; }
-.vslv :is(button, summary, input):focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
+.vslv :is(button, summary, input, .vslv-title):focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 
 .vslv-views {
   position: absolute;
@@ -82,6 +85,15 @@
   text-align: center;
   pointer-events: none;
 }
+.vslv .vslv-notice button { min-height: 0; padding: 0 4px; border: 0; color: var(--text); text-decoration: underline; pointer-events: auto; }
+
+.vslv-about { scrollbar-color: rgb(255 255 255 / 0.3) transparent; width: min(620px, 92%); max-height: 86%; padding: 22px 24px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
+.vslv-about::backdrop { background: rgb(0 0 0 / 0.6); }
+.vslv-about h2 { font-size: 19px; }
+.vslv-about h3 { margin-top: 14px; font-size: 14px; }
+.vslv-about p { margin-top: 4px; color: var(--muted); }
+.vslv-about a { color: var(--good); }
+.vslv-about .vslv-primary { width: 100%; margin-top: 16px; }
 
 .vslv-panel { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
 .vslv-stages { display: grid; grid-template-columns: repeat(6, minmax(44px, auto)); border-bottom: 1px solid var(--line); }
@@ -231,7 +243,6 @@
   .vslv .vslv-stages button { padding: 0; font-size: 12.5px; }
   .vslv-title { top: 10px; left: 10px; padding: 6px 11px 7px; }
   .vslv-title h1 { font-size: 19px; }
-  .vslv-title p { display: none; }
   .vslv-tools { top: 10px; right: 10px; padding: 1px; }
   .vslv-count { top: 60px; right: 10px; padding: 2px 11px 4px !important; font-size: 22px; }
   .vslv-views { bottom: 34px; padding: 3px; }

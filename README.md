@@ -5,7 +5,7 @@
 [![KSLV on its launch rail beside a steel truss](public/preview.webp)](https://nitesh-97.github.io/satellite-launch-vehicle-simulator/)
 
 An interactive 3D simulator of KSLV, a single-stage solid-propellant sounding rocket that carries a CanSat to about 1.2 km. A CanSat is a student-built payload the shape of a drink can. It does not go to orbit.
-The K is for Kalam: the project is dedicated to Dr A. P. J. Abdul Kalam.
+KSLV stands for Kalam Satellite Launch Vehicle, a tribute to Dr A. P. J. Abdul Kalam. The name is symbolic: the rocket does not reach orbit.
 
 1. **Capacity:** choose the payload and target height. The motor is sized to match.
 2. **Design:** shape the fins, motor and parachute, with live results, a cutaway view and shareable designs.
@@ -16,7 +16,7 @@ The K is for Kalam: the project is dedicated to Dr A. P. J. Abdul Kalam.
 
 Student teams build rockets like this to put their engineering to the test. The CanSat's data shows whether the mission worked: every system has to do its job for it to come back and agree with official figures.
 
-This simulator is for learning, not for designing real rocket motors or judging the real dam.
+This simulator is for learning, not for designing real rocket motors or judging the real dam. KSLV is fictional, and the author has used creative liberty throughout. Please read the [disclaimer and legal notice](DISCLAIMER.md).
 
 Built with TypeScript, Three.js, uPlot and Vite. The motor formulas come from [Richard Nakka's Experimental Rocketry site](https://www.nakka-rocketry.net/RD_index.html).
 The rocket design, the truss and parachute models, the idea, the features and the direction are by Nitesh Kumar Kabi.
@@ -138,6 +138,7 @@ Sources: [Wikipedia](https://en.wikipedia.org/wiki/Hirakud_Dam),
 | 1.36 to 1.90 m | Motor |
 
 - **Order:** dual deployment with the avionics between the two parachutes, as [Nakka describes](https://www.nakka-rocketry.net/RD_recovery.htm).
+- **Why two parachutes:** the body lands at about 12 kg whatever the payload, because the CanSat has already left. With only the main parachute, open from 1,200 m, it would fall for 3 minutes and drift about 370 m, into the reservoir. The small drogue brings it down at 22 m/s first, so it drifts about 150 m and lands on the shore.
 - **Casing:** 6061 aluminium with a 4 mm wall and a 1 mm liner. With the bulkhead and rings it weighs about 2.8 kg, and 3.2 kg is allowed with seals and fasteners. The cold wall would hold about 19 MPa; the 10 MPa limit used here allows for heat and the bolted ends, and is an assumption.
 - **CanSat:** 0.1 to 1 kg. It keeps the shape and density of [ESA's 350 g can](https://www.esa.int/Education/CanSat/What_is_a_CanSat), 66 × 115 mm, so at 1 kg it is 94 × 163 mm. Its parachute is sized to land at 5 m/s.
 - **Rail:** it guides KSLV for 1.9 m, until the upper lug runs off the top.
@@ -164,4 +165,4 @@ Sources: [Wikipedia](https://en.wikipedia.org/wiki/Hirakud_Dam),
 Everything else (body, nose cone, fins, nozzle, pad, terrain, grass, sky) is generated in code.
 If a model is missing, a simple built-in shape is used instead.
 
-No licence is granted for the code or models. The shoreline data stays under the ODbL.
+© 2026 Nitesh Kumar Kabi. All rights reserved: no licence is granted for the code or models. The shoreline data stays under the ODbL.

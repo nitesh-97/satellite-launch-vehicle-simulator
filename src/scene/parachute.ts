@@ -18,7 +18,7 @@ export function withPile(canopy: THREE.BufferGeometry, lines: THREE.BufferGeomet
     const a = Math.atan2(p.getZ(i), p.getX(i)), r = Math.hypot(p.getX(i), p.getZ(i));
     const edge = 0.72 + 0.13 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 7) + 0.04 * Math.sin(a * 13 + 2);
     const fold = Math.sin(a * 9 + r * 5) * 0.5 + Math.sin(a * 5 - r * 11 + 1.3) * 0.35 + Math.sin(a * 16 + r * 3) * 0.2;
-    p.setXYZ(i, Math.cos(a) * r * edge * 1.25, (0.13 + 0.09 * fold * Math.min(1, r * 2)) * (1 - r ** 4), Math.sin(a) * r * edge * 0.85);
+    p.setXYZ(i, Math.cos(a) * r * edge * 1.25, (0.13 + 0.09 * fold * Math.min(1, r * 2)) * (1 - r ** 4) - 0.03 * r ** 4, Math.sin(a) * r * edge * 0.85);
   }
   cloth.computeVertexNormals();
   return { canopy, lines, pile: cloth };
